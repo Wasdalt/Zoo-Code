@@ -150,6 +150,15 @@ export const toolParamNames = [
 	"thread_id",
 	"frame_id",
 	"configuration",
+	"pages",
+	"sheet",
+	"ref",
+	"base",
+	"lines",
+	"new_name",
+	"cell_index",
+	"edit_mode",
+	"cell_type",
 ] as const
 
 export type ToolParamName = (typeof toolParamNames)[number]
@@ -294,6 +303,27 @@ export type NativeToolArgs = {
 		frame_id?: number | null
 		configuration?: string | null
 	}
+	git_inspect: {
+		action: "status" | "diff" | "log" | "show" | "blame"
+		path?: string | null
+		ref?: string | null
+		base?: string | null
+		limit?: number | null
+		lines?: string | null
+	}
+	rename_symbol: {
+		path: string
+		line: number
+		character?: number | null
+		new_name: string
+	}
+	notebook_edit: {
+		path: string
+		cell_index: number
+		edit_mode: "replace" | "insert" | "delete"
+		cell_type?: "code" | "markdown" | "raw" | null
+		source?: string | null
+	}
 	search_files: { path: string; regex: string; file_pattern?: string | null }
 	switch_mode: { mode_slug: string; reason: string }
 	update_todo_list: { todos: string }
@@ -368,12 +398,13 @@ export const TOOL_GROUPS: Record<ToolGroup, ToolGroupConfig> = {
 			"codebase_search",
 			"get_diagnostics",
 			"code_navigation",
+			"git_inspect",
 			"fetch_url",
 			"web_search",
 		],
 	},
 	edit: {
-		tools: ["apply_diff", "write_to_file", "generate_image"],
+		tools: ["apply_diff", "write_to_file", "generate_image", "rename_symbol", "notebook_edit"],
 		customTools: ["edit", "search_replace", "edit_file", "apply_patch"],
 	},
 	command: {
@@ -498,6 +529,21 @@ export const DEFERRED_BUILTIN_TOOL_CATALOG: readonly DeferredBuiltinToolEntry[] 
 		name: "search_replace",
 		summary: "Replace an exact search string in an existing file with new text.",
 		keywords: ["search_replace", "replace", "search", "modify"],
+	},
+	{
+		name: "git_inspect",
+		summary: "Read-only git repository inspection (status, diff, log, show, blame) without shell startup overhead.",
+		keywords: ["git", "status", "diff", "log", "blame", "show", "commit", "history", "branch"],
+	},
+	{
+		name: "rename_symbol",
+		summary: "Rename a symbol across all referencing files in the workspace via the IDE language server (LSP).",
+		keywords: ["rename", "refactor", "symbol", "lsp", "identifier", "references"],
+	},
+	{
+		name: "notebook_edit",
+		summary: "Replace, insert, or delete cells in a Jupyter notebook (.ipynb) cleanly.",
+		keywords: ["notebook", "ipynb", "jupyter", "cell", "cells"],
 	},
 ] as const
 

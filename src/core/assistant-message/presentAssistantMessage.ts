@@ -52,6 +52,9 @@ import { readBackgroundOutputTool } from "../tools/ReadBackgroundOutputTool"
 import { stopBackgroundCommandTool } from "../tools/StopBackgroundCommandTool"
 import { scheduleTool } from "../tools/ScheduleTool"
 import { debugSessionTool } from "../tools/DebugSessionTool"
+import { gitInspectTool } from "../tools/GitInspectTool"
+import { renameSymbolTool } from "../tools/RenameSymbolTool"
+import { notebookEditTool } from "../tools/NotebookEditTool"
 import { runLifecycleHooks } from "../../services/hooks/HooksManager"
 import { ProjectMemoryService } from "../../services/memory/ProjectMemoryService"
 import { updateTodoListTool } from "../tools/UpdateTodoListTool"
@@ -115,6 +118,7 @@ const PARALLEL_READ_ONLY_TOOLS = new Set<string>([
 	"codebase_search",
 	"get_diagnostics",
 	"code_navigation",
+	"git_inspect",
 	"fetch_url",
 	"web_search",
 	"read_command_output",
@@ -288,6 +292,9 @@ async function executeReadOnlyToolBlock(
 			return true
 		case "code_navigation":
 			await codeNavigationTool.handle(cline, block as ToolUse<"code_navigation">, callbacks)
+			return true
+		case "git_inspect":
+			await gitInspectTool.handle(cline, block as ToolUse<"git_inspect">, callbacks)
 			return true
 		case "read_command_output":
 			await readCommandOutputTool.handle(cline, block as ToolUse<"read_command_output">, callbacks)
@@ -1150,6 +1157,12 @@ async function presentAssistantMessageBlock(cline: Task, policySnapshot: Request
 						return `[${block.name} (${block.params.action ?? "create"})]`
 					case "debug_session":
 						return `[${block.name} (${block.params.action ?? "status"})]`
+					case "git_inspect":
+						return `[${block.name} (${block.params.action ?? "status"})]`
+					case "rename_symbol":
+						return `[${block.name} for '${block.params.path ?? ""}' -> '${block.params.new_name ?? ""}']`
+					case "notebook_edit":
+						return `[${block.name} (${block.params.edit_mode ?? "replace"}) for '${block.params.path ?? ""}']`
 					case "run_slash_command":
 						return `[${block.name} for '${block.params.command}'${block.params.args ? ` with args: ${block.params.args}` : ""}]`
 					case "skill":
@@ -1802,6 +1815,30 @@ async function presentAssistantMessageBlock(cline: Task, policySnapshot: Request
 					break
 				case "debug_session":
 					await debugSessionTool.handle(cline, block as ToolUse<"debug_session">, {
+						askApproval,
+						handleError,
+						pushToolResult,
+						toolCallId,
+					})
+					break
+				case "git_inspect":
+					await gitInspectTool.handle(cline, block as ToolUse<"git_inspect">, {
+						askApproval,
+						handleError,
+						pushToolResult,
+						toolCallId,
+					})
+					break
+				case "rename_symbol":
+					await renameSymbolTool.handle(cline, block as ToolUse<"rename_symbol">, {
+						askApproval,
+						handleError,
+						pushToolResult,
+						toolCallId,
+					})
+					break
+				case "notebook_edit":
+					await notebookEditTool.handle(cline, block as ToolUse<"notebook_edit">, {
 						askApproval,
 						handleError,
 						pushToolResult,

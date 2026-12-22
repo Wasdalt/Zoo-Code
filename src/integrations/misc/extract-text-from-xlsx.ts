@@ -49,19 +49,27 @@ function formatCellValue(cell: ExcelJS.Cell): string {
 	return value.toString()
 }
 
-export async function extractTextFromXLSX(source: Buffer): Promise<string> {
+export async function extractTextFromXLSX(source: Buffer, sheetName?: string): Promise<string> {
 	const workbook = new ExcelJS.Workbook()
 	await workbook.xlsx.load(source)
-	return formatWorkbook(workbook)
+	return formatWorkbook(workbook, sheetName)
 }
 
-export function formatWorkbook(workbook: ExcelJS.Workbook): string {
+export function formatWorkbook(workbook: ExcelJS.Workbook, sheetName?: string): string {
 	let excelText = ""
+	const normalizedTarget = sheetName?.trim().toLowerCase()
+	const visibleSheetNames: string[] = []
+	let matched = false
 
 	workbook.eachSheet((worksheet, _sheetId) => {
 		if (worksheet.state === "hidden" || worksheet.state === "veryHidden") {
 			return
 		}
+		visibleSheetNames.push(worksheet.name)
+		if (normalizedTarget && worksheet.name.toLowerCase() !== normalizedTarget) {
+			return
+		}
+		matched = true
 
 		excelText += `--- Sheet: ${worksheet.name} ---\n`
 
@@ -91,6 +99,11 @@ export function formatWorkbook(workbook: ExcelJS.Workbook): string {
 
 		excelText += "\n"
 	})
+
+	if (normalizedTarget && !matched) {
+		const available = visibleSheetNames.length > 0 ? visibleSheetNames.join(", ") : "(none)"
+		return `Sheet "${sheetName}" not found. Available sheets: ${available}`
+	}
 
 	return excelText.trim()
 }

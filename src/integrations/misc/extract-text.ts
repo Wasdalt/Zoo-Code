@@ -8,10 +8,97 @@ import { extractTextFromXLSX } from "./extract-text-from-xlsx"
 import { readWithSlice } from "./indentation-reader"
 import { DEFAULT_LINE_LIMIT } from "../../core/prompts/tools/native-tools/read_file"
 
-async function extractTextFromPDF(source: Buffer): Promise<string> {
+export interface ExtractTextOptions {
+	pages?: string
+	sheet?: string
+}
+
+/**
+ * Parses a 1-based page specification like "1-3,5" into sorted unique page numbers
+ * bounded to `[1, totalPages]`. Throws on empty/invalid syntax or completely out-of-range specs.
+ */
+export function parsePdfPageSpec(spec: string, totalPages: number): number[] {
+	const cleaned = spec.trim()
+	if (!cleaned) {
+		return []
+	}
+	const selected = new Set<number>()
+	for (const part of cleaned.split(",")) {
+		const token = part.trim()
+		if (!token) continue
+		const rangeMatch = token.match(/^(\d+)\s*-\s*(\d+)$/)
+		if (rangeMatch) {
+			const start = Number(rangeMatch[1])
+			const end = Number(rangeMatch[2])
+			if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start) {
+				throw new Error(`Invalid PDF page range "${token}". Use 1-based ascending ranges like "1-5".`)
+			}
+			const cappedEnd = Math.min(end, totalPages)
+			for (let p = start; p <= cappedEnd; p++) {
+				selected.add(p)
+			}
+			continue
+		}
+		if (/^\d+$/.test(token)) {
+			const page = Number(token)
+			if (page < 1) {
+				throw new Error(`Invalid PDF page number "${token}". Page numbers start at 1.`)
+			}
+			if (page <= totalPages) {
+				selected.add(page)
+			}
+			continue
+		}
+		throw new Error(`Invalid PDF page specification "${token}". Use numbers or ranges like "1-5,8".`)
+	}
+	if (selected.size === 0) {
+		throw new Error(`Requested PDF pages "${spec}" produced no pages (document has ${totalPages} page(s)).`)
+	}
+	return [...selected].sort((a, b) => a - b)
+}
+
+async function extractTextFromPDF(source: Buffer, options?: ExtractTextOptions): Promise<string> {
 	// PDF.js requires plain byte-array semantics; passing a Node Buffer can corrupt XRef parsing.
-	const data = await pdf(new Uint8Array(source))
-	return addLineNumbers(data.text)
+	if (!options?.pages?.trim()) {
+		const data = await pdf(new Uint8Array(source))
+		return addLineNumbers(data.text)
+	}
+
+	const pageTexts = new Map<number, string>()
+	let renderedIndex = 0
+	const data = await pdf(new Uint8Array(source), {
+		pagerender: async (pageData: {
+			pageIndex?: number
+			getTextContent: (opts: { normalizeWhitespace: boolean; disableCombineTextItems: boolean }) => Promise<{
+				items: Array<{ str: string; transform: number[] }>
+			}>
+		}) => {
+			renderedIndex++
+			const pageNum = typeof pageData.pageIndex === "number" ? pageData.pageIndex + 1 : renderedIndex
+			const textContent = await pageData.getTextContent({
+				normalizeWhitespace: false,
+				disableCombineTextItems: false,
+			})
+			let lastY: number | undefined
+			let text = ""
+			for (const item of textContent.items) {
+				if (lastY === item.transform[5] || lastY === undefined) {
+					text += item.str
+				} else {
+					text += `\n${item.str}`
+				}
+				lastY = item.transform[5]
+			}
+			pageTexts.set(pageNum, text)
+			return text
+		},
+	})
+
+	const totalPages = typeof data.numpages === "number" && data.numpages > 0 ? data.numpages : pageTexts.size
+	const pages = parsePdfPageSpec(options.pages, totalPages)
+	const sections = pages.map((page) => `--- Page ${page} ---\n${pageTexts.get(page) ?? ""}`)
+	const header = `[PDF pages: ${totalPages} total | Showing: ${pages.join(", ")}]\n`
+	return addLineNumbers(`${header}${sections.join("\n\n")}`)
 }
 
 async function extractTextFromDOCX(source: Buffer): Promise<string> {
@@ -36,10 +123,10 @@ async function extractTextFromIPYNB(source: Buffer): Promise<string> {
  * Map of supported binary file formats to their extraction functions
  */
 const SUPPORTED_BINARY_FORMATS = {
-	".pdf": extractTextFromPDF,
-	".docx": extractTextFromDOCX,
-	".ipynb": extractTextFromIPYNB,
-	".xlsx": extractTextFromXLSX,
+	".pdf": (source: Buffer, options?: ExtractTextOptions) => extractTextFromPDF(source, options),
+	".docx": (source: Buffer) => extractTextFromDOCX(source),
+	".ipynb": (source: Buffer) => extractTextFromIPYNB(source),
+	".xlsx": (source: Buffer, options?: ExtractTextOptions) => extractTextFromXLSX(source, options?.sheet),
 } as const
 
 /**
@@ -77,6 +164,7 @@ export interface ExtractTextResult {
 export async function extractTextFromFileWithMetadata(
 	filePath: string,
 	limit: number = DEFAULT_LINE_LIMIT,
+	options?: ExtractTextOptions,
 ): Promise<ExtractTextResult> {
 	try {
 		await fs.access(filePath)
@@ -91,7 +179,7 @@ export async function extractTextFromFileWithMetadata(
 	if (extractor) {
 		// For binary formats, extract and count lines
 		const source = await fs.readFile(filePath)
-		const content = await extractor(source)
+		const content = await extractor(source, options)
 		const lines = content.split("\n")
 		return {
 			content,
@@ -128,8 +216,8 @@ export async function extractTextFromFileWithMetadata(
  * @returns Promise resolving to the extracted text content with line numbers
  * @throws {Error} If file not found or unsupported binary format
  */
-export async function extractTextFromFile(filePath: string): Promise<string> {
-	const result = await extractTextFromFileWithMetadata(filePath)
+export async function extractTextFromFile(filePath: string, options?: ExtractTextOptions): Promise<string> {
+	const result = await extractTextFromFileWithMetadata(filePath, DEFAULT_LINE_LIMIT, options)
 	return result.content
 }
 

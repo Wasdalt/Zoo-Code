@@ -1,5 +1,6 @@
 import { memo, useState } from "react"
 import {
+	BookOpen,
 	Bot,
 	Brain,
 	Bug,
@@ -8,6 +9,7 @@ import {
 	Code2,
 	GitBranch,
 	Globe,
+	PencilLine,
 	Search,
 	SquareArrowOutUpRight,
 	Stethoscope,
@@ -49,6 +51,9 @@ export const EXTRA_TOOL_KINDS = new Set<ClineSayTool["tool"]>([
 	"stopBackgroundCommand",
 	"schedule",
 	"debugSession",
+	"gitInspect",
+	"renameSymbol",
+	"notebookEdit",
 ])
 
 interface CompactExtraRowProps {
@@ -332,6 +337,62 @@ export const ExtraToolBlock = memo(
 						detail={target ? <span className="font-mono text-[11px]">{target}</span> : undefined}
 						openFilePath={tool.path}
 						openFileLine={typeof tool.lineNumber === "number" ? tool.lineNumber : undefined}
+						expandableContent={tool.content}
+					/>
+				)
+			}
+
+			case "gitInspect": {
+				const action = tool.action ?? "status"
+				const target = [tool.path, tool.query].filter(Boolean).join(" ")
+				return (
+					<CompactExtraRow
+						icon={<GitBranch className="size-3.5" />}
+						title={
+							isAsk
+								? t("chat:extraTools.gitInspectAsk", { action })
+								: t("chat:extraTools.gitInspect", { action })
+						}
+						detail={target ? <span className="font-mono text-[11px]">{target}</span> : undefined}
+						openFilePath={tool.path}
+					/>
+				)
+			}
+
+			case "renameSymbol": {
+				const target = tool.path
+					? `${tool.path}${typeof tool.lineNumber === "number" ? `:${tool.lineNumber}` : ""}`
+					: undefined
+				return (
+					<CompactExtraRow
+						icon={<PencilLine className="size-3.5" />}
+						title={
+							isAsk
+								? t("chat:extraTools.renameSymbolAsk", { symbol: tool.query ?? "" })
+								: t("chat:extraTools.renameSymbol", { symbol: tool.query ?? "" })
+						}
+						detail={target ? <span className="font-mono text-[11px]">{target}</span> : undefined}
+						openFilePath={tool.path}
+						openFileLine={typeof tool.lineNumber === "number" ? tool.lineNumber : undefined}
+						expandableContent={tool.content}
+					/>
+				)
+			}
+
+			case "notebookEdit": {
+				const action = tool.action ?? "replace"
+				const cellDetail = typeof tool.lineNumber === "number" ? `cell #${tool.lineNumber}` : undefined
+				const target = [tool.path, cellDetail].filter(Boolean).join(" · ")
+				return (
+					<CompactExtraRow
+						icon={<BookOpen className="size-3.5" />}
+						title={
+							isAsk
+								? t("chat:extraTools.notebookEditAsk", { action })
+								: t("chat:extraTools.notebookEdit", { action })
+						}
+						detail={target ? <span className="font-mono text-[11px]">{target}</span> : undefined}
+						openFilePath={tool.path}
 						expandableContent={tool.content}
 					/>
 				)

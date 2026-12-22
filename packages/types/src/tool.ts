@@ -63,6 +63,9 @@ export const toolNames = [
 	"browser_action",
 	"schedule",
 	"debug_session",
+	"git_inspect",
+	"rename_symbol",
+	"notebook_edit",
 	// Kept so saved disabledTools and usage stats that name it still parse.
 	"custom_tool",
 	"invalid_tool_call",

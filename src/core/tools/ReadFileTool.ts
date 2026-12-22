@@ -52,6 +52,8 @@ interface InternalFileEntry {
 	include_siblings?: boolean
 	include_header?: boolean
 	max_lines?: number
+	pages?: string
+	sheet?: string
 }
 
 interface FileResult {
@@ -138,6 +140,8 @@ export class ReadFileTool extends BaseTool<"read_file"> {
 			include_siblings: params.indentation?.include_siblings,
 			include_header: params.indentation?.include_header,
 			max_lines: params.indentation?.max_lines,
+			pages: typeof params.pages === "string" ? params.pages.trim() || undefined : undefined,
+			sheet: typeof params.sheet === "string" ? params.sheet.trim() || undefined : undefined,
 		}
 
 		const fileResults: FileResult[] = [
@@ -223,6 +227,7 @@ export class ReadFileTool extends BaseTool<"read_file"> {
 							maxTotalImageSize,
 							imageMemoryTracker,
 							updateFileResult,
+							entry,
 						)
 						continue
 					}
@@ -357,6 +362,7 @@ export class ReadFileTool extends BaseTool<"read_file"> {
 		maxTotalImageSize: number,
 		imageMemoryTracker: ImageMemoryTracker,
 		updateFileResult: (path: string, updates: Partial<FileResult>) => void,
+		entry?: InternalFileEntry,
 	): Promise<void> {
 		const fileExtension = path.extname(relPath).toLowerCase()
 		const supportedBinaryFormats = getSupportedBinaryFormats()
@@ -404,7 +410,10 @@ export class ReadFileTool extends BaseTool<"read_file"> {
 		// Handle other supported binary formats (PDF, DOCX, etc.)
 		if (supportedBinaryFormats && supportedBinaryFormats.includes(fileExtension)) {
 			try {
-				const content = await extractTextFromFile(fullPath)
+				const content = await extractTextFromFile(fullPath, {
+					pages: entry?.pages,
+					sheet: entry?.sheet,
+				})
 				const numberedContent = addLineNumbers(content)
 				const lineCount = content.split("\n").length
 

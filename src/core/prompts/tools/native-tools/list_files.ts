@@ -1,8 +1,8 @@
 import type OpenAI from "openai"
 
-const LIST_FILES_DESCRIPTION = `List files in a directory (workspace-relative paths). recursive=true lists everything below it; false lists only the top level. Do not use it to confirm files you just created.`
+const LIST_FILES_DESCRIPTION = `List files in a directory (workspace-relative or absolute paths). recursive=true lists everything below it; false lists only the top level. Do not use it to confirm files you just created.`
 
-const PATH_PARAMETER_DESCRIPTION = `Directory path to inspect, relative to the workspace`
+const PATH_PARAMETER_DESCRIPTION = `Directory path to inspect (workspace-relative, or an absolute path when no project is open or inspecting external folders)`
 
 const RECURSIVE_PARAMETER_DESCRIPTION = `Set true to list contents recursively; false to show only the top level`
 

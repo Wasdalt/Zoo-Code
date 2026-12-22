@@ -53,6 +53,9 @@ export function validateToolUse(
 		search_replace: ["file_path"],
 		list_files: ["path"],
 		search_files: ["path"],
+		git_inspect: ["path"],
+		rename_symbol: ["path"],
+		notebook_edit: ["path"],
 	}
 	const pathParams = PATH_PARAM_TOOLS[toolName]
 	if (pathParams && toolParams) {

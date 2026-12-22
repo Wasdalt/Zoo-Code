@@ -1,7 +1,14 @@
 import type { ClineSayTool } from "@roo-code/types"
 
 export function isWriteToolAction(tool: ClineSayTool): boolean {
-	return ["editedExistingFile", "appliedDiff", "newFileCreated", "generateImage"].includes(tool.tool)
+	return [
+		"editedExistingFile",
+		"appliedDiff",
+		"newFileCreated",
+		"generateImage",
+		"renameSymbol",
+		"notebookEdit",
+	].includes(tool.tool)
 }
 
 export function isReadOnlyToolAction(tool: ClineSayTool): boolean {
@@ -12,6 +19,7 @@ export function isReadOnlyToolAction(tool: ClineSayTool): boolean {
 		"listFilesRecursive",
 		"searchFiles",
 		"codebaseSearch",
+		"gitInspect",
 		"runSlashCommand",
 	].includes(tool.tool)
 }

@@ -3,8 +3,10 @@ import path from "path"
 import { type ClineSayTool } from "@roo-code/types"
 
 import { Task } from "../task/Task"
+import { formatResponse } from "../prompts/responses"
 import { getReadablePath } from "../../utils/path"
 import { isPathOutsideWorkspace } from "../../utils/pathUtils"
+import { resolveDirectoryToolPath } from "./helpers/directoryTarget"
 import { regexSearchFiles } from "../../services/ripgrep"
 import type { ToolUse } from "../../shared/tools"
 
@@ -44,7 +46,15 @@ export class SearchFilesTool extends BaseTool<"search_files"> {
 
 		task.consecutiveMistakeCount = 0
 
-		const absolutePath = path.resolve(task.cwd, relDirPath)
+		const resolved = resolveDirectoryToolPath(task.cwd, relDirPath)
+		if ("error" in resolved) {
+			task.consecutiveMistakeCount++
+			task.recordToolError("search_files")
+			task.didToolFailInCurrentTurn = true
+			pushToolResult(formatResponse.toolError(resolved.error))
+			return
+		}
+		const { absolutePath } = resolved
 		const isOutsideWorkspace = isPathOutsideWorkspace(absolutePath)
 
 		const sharedMessageProps: ClineSayTool = {

@@ -49,6 +49,7 @@ const READ_TOOLS = new Set([
 	"listFilesTopLevel",
 	"listFilesRecursive",
 	"codeNavigation",
+	"gitInspect",
 	"readCommandOutput",
 	"readBackgroundOutput",
 	"getDiagnostics",
@@ -65,6 +66,8 @@ const EDIT_TOOLS = new Set([
 	"edit_file",
 	"apply_patch",
 	"apply_diff",
+	"renameSymbol",
+	"notebookEdit",
 	"generateImage",
 ])
 const SEARCH_TOOLS = new Set(["searchFiles", "codebaseSearch", "webSearch", "fetchUrl"])

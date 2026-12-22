@@ -2,7 +2,7 @@ import type OpenAI from "openai"
 
 const SEARCH_FILES_DESCRIPTION = `Search files recursively with a Rust-syntax regular expression and return matches with surrounding context. Provide the directory path, regex, and optional file glob filter.`
 
-const PATH_PARAMETER_DESCRIPTION = `Directory to search recursively, relative to the workspace`
+const PATH_PARAMETER_DESCRIPTION = `Directory to search recursively (workspace-relative, or an absolute path when no project is open or inspecting external folders)`
 
 const REGEX_PARAMETER_DESCRIPTION = `Rust-compatible regular expression pattern to match`
 

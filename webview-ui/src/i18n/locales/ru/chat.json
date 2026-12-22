@@ -427,7 +427,13 @@
 		"wantsToSchedule": "Zoo хочет запланировать задачу",
 		"scheduled": "Задача запланирована",
 		"debugSession": "Отладчик ({{action}})",
-		"debugSessionAsk": "Zoo хочет использовать отладчик ({{action}})"
+		"debugSessionAsk": "Zoo хочет использовать отладчик ({{action}})",
+		"gitInspect": "Git ({{action}})",
+		"gitInspectAsk": "Zoo хочет проверить git ({{action}})",
+		"renameSymbol": "Переименовать символ → {{symbol}}",
+		"renameSymbolAsk": "Zoo хочет переименовать символ → {{symbol}}",
+		"notebookEdit": "Правка ноутбука ({{action}})",
+		"notebookEditAsk": "Zoo хочет изменить ноутбук ({{action}})"
 	},
 	"questions": {
 		"hasQuestion": "У Zoo есть вопрос"

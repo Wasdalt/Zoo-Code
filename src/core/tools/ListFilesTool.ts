@@ -7,6 +7,7 @@ import { formatResponse } from "../prompts/responses"
 import { listFiles } from "../../services/glob/list-files"
 import { getReadablePath } from "../../utils/path"
 import { isPathOutsideWorkspace } from "../../utils/pathUtils"
+import { resolveDirectoryToolPath } from "./helpers/directoryTarget"
 import type { ToolUse } from "../../shared/tools"
 
 import { BaseTool, ToolCallbacks } from "./BaseTool"
@@ -34,7 +35,15 @@ export class ListFilesTool extends BaseTool<"list_files"> {
 
 			task.consecutiveMistakeCount = 0
 
-			const absolutePath = path.resolve(task.cwd, relDirPath)
+			const resolved = resolveDirectoryToolPath(task.cwd, relDirPath)
+			if ("error" in resolved) {
+				task.consecutiveMistakeCount++
+				task.recordToolError("list_files")
+				task.didToolFailInCurrentTurn = true
+				pushToolResult(formatResponse.toolError(resolved.error))
+				return
+			}
+			const { absolutePath } = resolved
 			const isOutsideWorkspace = isPathOutsideWorkspace(absolutePath)
 
 			const [files, didHitLimit] = await listFiles(absolutePath, recursive || false, 200)

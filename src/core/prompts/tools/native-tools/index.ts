@@ -26,6 +26,9 @@ import renderWidget from "./render_widget"
 import runSubagents from "./run_subagents"
 import schedule from "./schedule"
 import debugSession from "./debug_session"
+import gitInspect from "./git_inspect"
+import renameSymbol from "./rename_symbol"
+import notebookEdit from "./notebook_edit"
 import { createReadFileTool, type ReadFileToolOptions } from "./read_file"
 import runSlashCommand from "./run_slash_command"
 import skill from "./skill"
@@ -93,6 +96,9 @@ export function getNativeTools(options: NativeToolsOptions = {}): OpenAI.Chat.Ch
 		readCommandOutput,
 		schedule,
 		debugSession,
+		gitInspect,
+		renameSymbol,
+		notebookEdit,
 		createReadFileTool(readFileOptions),
 		runSlashCommand,
 		skill,

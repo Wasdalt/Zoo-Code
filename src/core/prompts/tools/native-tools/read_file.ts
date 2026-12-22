@@ -21,9 +21,9 @@ export const DEFAULT_MAX_LEVELS = 0
  */
 function getReadFileSupportsNote(supportsImages: boolean): string {
 	if (supportsImages) {
-		return `Supports text extraction from PDF and DOCX files. Automatically processes and returns image files (PNG, JPG, JPEG, GIF, BMP, SVG, WEBP, ICO, AVIF) for visual analysis. May not handle other binary files properly.`
+		return `Supports text extraction from PDF (with optional \`pages\`), DOCX, XLSX (with optional \`sheet\`), and IPYNB files. Automatically processes and returns image files (PNG, JPG, JPEG, GIF, BMP, SVG, WEBP, ICO, AVIF) for visual analysis. May not handle other binary files properly.`
 	}
-	return `Supports text extraction from PDF and DOCX files, but may not handle other binary files properly.`
+	return `Supports text extraction from PDF (with optional \`pages\`), DOCX, XLSX (with optional \`sheet\`), and IPYNB files, but may not handle other binary files properly.`
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -113,6 +113,14 @@ export function createReadFileTool(options: ReadFileToolOptions = {}): OpenAI.Ch
 			properties: indentationProperties,
 			required: [],
 			additionalProperties: false,
+		},
+		pages: {
+			type: "string",
+			description: "Optional 1-based PDF page range to extract (e.g., '1-5' or '2,4-6').",
+		},
+		sheet: {
+			type: "string",
+			description: "Optional XLSX worksheet name to extract instead of the whole workbook.",
 		},
 	}
 

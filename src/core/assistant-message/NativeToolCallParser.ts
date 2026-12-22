@@ -516,6 +516,8 @@ export class NativeToolCallParser {
 						mode: partialArgs.mode,
 						offset: this.coerceOptionalNumber(partialArgs.offset),
 						limit: this.coerceOptionalNumber(partialArgs.limit),
+						pages: typeof partialArgs.pages === "string" ? partialArgs.pages : undefined,
+						sheet: typeof partialArgs.sheet === "string" ? partialArgs.sheet : undefined,
 						indentation:
 							partialArgs.indentation && typeof partialArgs.indentation === "object"
 								? {
@@ -905,6 +907,50 @@ export class NativeToolCallParser {
 				}
 				break
 
+			case "git_inspect":
+				if (partialArgs.action !== undefined) {
+					nativeArgs = {
+						action: partialArgs.action,
+						path: partialArgs.path,
+						ref: partialArgs.ref,
+						base: partialArgs.base,
+						limit: this.coerceOptionalNumber(partialArgs.limit),
+						lines: partialArgs.lines,
+					}
+				}
+				break
+
+			case "rename_symbol":
+				if (
+					partialArgs.path !== undefined &&
+					partialArgs.line !== undefined &&
+					partialArgs.new_name !== undefined
+				) {
+					nativeArgs = {
+						path: partialArgs.path,
+						line: Number(partialArgs.line),
+						character: this.coerceOptionalNumber(partialArgs.character),
+						new_name: partialArgs.new_name,
+					}
+				}
+				break
+
+			case "notebook_edit":
+				if (
+					partialArgs.path !== undefined &&
+					partialArgs.cell_index !== undefined &&
+					partialArgs.edit_mode !== undefined
+				) {
+					nativeArgs = {
+						path: partialArgs.path,
+						cell_index: Number(partialArgs.cell_index),
+						edit_mode: partialArgs.edit_mode,
+						cell_type: partialArgs.cell_type,
+						source: partialArgs.source,
+					}
+				}
+				break
+
 			default:
 				break
 		}
@@ -1030,6 +1076,8 @@ export class NativeToolCallParser {
 							mode: args.mode,
 							offset: this.coerceOptionalNumber(args.offset),
 							limit: this.coerceOptionalNumber(args.limit),
+							pages: typeof args.pages === "string" ? args.pages : undefined,
+							sheet: typeof args.sheet === "string" ? args.sheet : undefined,
 							indentation:
 								args.indentation && typeof args.indentation === "object"
 									? {
@@ -1436,6 +1484,42 @@ export class NativeToolCallParser {
 							thread_id: args.thread_id ?? null,
 							frame_id: args.frame_id ?? null,
 							configuration: args.configuration ?? null,
+						} as NativeArgsFor<TName>
+					}
+					break
+
+				case "git_inspect":
+					if (args.action !== undefined) {
+						nativeArgs = {
+							action: args.action,
+							path: args.path ?? null,
+							ref: args.ref ?? null,
+							base: args.base ?? null,
+							limit: this.coerceOptionalNumber(args.limit) ?? null,
+							lines: args.lines ?? null,
+						} as NativeArgsFor<TName>
+					}
+					break
+
+				case "rename_symbol":
+					if (args.path !== undefined && args.line !== undefined && args.new_name !== undefined) {
+						nativeArgs = {
+							path: args.path,
+							line: Number(args.line),
+							character: this.coerceOptionalNumber(args.character) ?? null,
+							new_name: args.new_name,
+						} as NativeArgsFor<TName>
+					}
+					break
+
+				case "notebook_edit":
+					if (args.path !== undefined && args.cell_index !== undefined && args.edit_mode !== undefined) {
+						nativeArgs = {
+							path: args.path,
+							cell_index: Number(args.cell_index),
+							edit_mode: args.edit_mode,
+							cell_type: args.cell_type ?? null,
+							source: args.source ?? null,
 						} as NativeArgsFor<TName>
 					}
 					break

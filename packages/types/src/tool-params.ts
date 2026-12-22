@@ -41,6 +41,10 @@ export interface ReadFileParams {
 	limit?: number
 	/** Indentation-mode configuration (only used when mode === "indentation") */
 	indentation?: IndentationParams
+	/** Optional 1-based PDF page selection (e.g. "1-5" or "2,4-6") */
+	pages?: string
+	/** Optional Excel (.xlsx) worksheet name filter */
+	sheet?: string
 }
 
 // ─── Legacy Format Types (Backward Compatibility) ─────────────────────────────

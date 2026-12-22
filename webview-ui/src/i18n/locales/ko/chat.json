@@ -699,7 +699,13 @@
 		"wantsToSchedule": "Zoo wants to schedule task",
 		"scheduled": "Scheduled task",
 		"debugSession": "Debugger ({{action}})",
-		"debugSessionAsk": "Zoo wants to use debugger ({{action}})"
+		"debugSessionAsk": "Zoo wants to use debugger ({{action}})",
+		"gitInspect": "Git ({{action}})",
+		"gitInspectAsk": "Zoo wants to inspect git ({{action}})",
+		"renameSymbol": "Rename symbol → {{symbol}}",
+		"renameSymbolAsk": "Zoo wants to rename symbol → {{symbol}}",
+		"notebookEdit": "Edit notebook ({{action}})",
+		"notebookEditAsk": "Zoo wants to edit notebook ({{action}})"
 	},
 	"markdown": {
 		"widgetTitle": "대화형 위젯",
