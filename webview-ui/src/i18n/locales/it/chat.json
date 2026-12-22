@@ -182,7 +182,16 @@
 			"high": "Alto",
 			"xhigh": "Extra alto",
 			"max": "Massimo"
-		}
+		},
+		"inputPrice": "Ingresso",
+		"outputPrice": "Uscita",
+		"cacheReadPrice": "In cache",
+		"cacheWritePrice": "Scrittura cache",
+		"averageCost": "Costo medio",
+		"contextLabel": "Contesto",
+		"maxOutputLabel": "Uscita max.",
+		"perMillion": "/1M",
+		"free": "Gratuito"
 	},
 	"lockApiConfigAcrossModes": "Blocca la configurazione API per tutte le modalità in questo workspace",
 	"unlockApiConfigAcrossModes": "La configurazione API è bloccata per tutte le modalità in questo workspace (clicca per sbloccare)",

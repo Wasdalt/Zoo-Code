@@ -253,7 +253,16 @@
 			"high": "High",
 			"xhigh": "Extra high",
 			"max": "Max"
-		}
+		},
+		"inputPrice": "Input",
+		"outputPrice": "Output",
+		"cacheReadPrice": "Cache read",
+		"cacheWritePrice": "Cache write",
+		"averageCost": "Average cost",
+		"contextLabel": "Context",
+		"maxOutputLabel": "Max output",
+		"perMillion": "/1M",
+		"free": "Free"
 	},
 	"enhancePromptDescription": "The 'Enhance Prompt' button helps improve your prompt by providing additional context, clarification, or rephrasing. Try typing a prompt in here and clicking the button again to see how it works.",
 	"addImages": "Add images to message",

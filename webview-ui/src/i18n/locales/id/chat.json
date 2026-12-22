@@ -210,7 +210,16 @@
 			"high": "Tinggi",
 			"xhigh": "Ekstra tinggi",
 			"max": "Maksimal"
-		}
+		},
+		"inputPrice": "Masukan",
+		"outputPrice": "Keluaran",
+		"cacheReadPrice": "Di cache",
+		"cacheWritePrice": "Tulis cache",
+		"averageCost": "Biaya rata-rata",
+		"contextLabel": "Konteks",
+		"maxOutputLabel": "Keluaran maks.",
+		"perMillion": "/1M",
+		"free": "Gratis"
 	},
 	"lockApiConfigAcrossModes": "Kunci konfigurasi API di semua mode dalam workspace ini",
 	"unlockApiConfigAcrossModes": "Konfigurasi API terkunci di semua mode dalam workspace ini (klik untuk membuka kunci)",

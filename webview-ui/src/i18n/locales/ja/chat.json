@@ -180,7 +180,16 @@
 			"high": "高",
 			"xhigh": "特高",
 			"max": "最大"
-		}
+		},
+		"inputPrice": "入力",
+		"outputPrice": "出力",
+		"cacheReadPrice": "キャッシュ内",
+		"cacheWritePrice": "キャッシュ書込",
+		"averageCost": "平均コスト",
+		"contextLabel": "コンテキスト",
+		"maxOutputLabel": "最大出力",
+		"perMillion": "/1M",
+		"free": "無料"
 	},
 	"lockApiConfigAcrossModes": "このワークスペースのすべてのモードでAPI構成をロック",
 	"unlockApiConfigAcrossModes": "このワークスペースのすべてのモードでAPI構成がロックされています（クリックで解除）",

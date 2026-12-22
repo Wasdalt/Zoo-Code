@@ -191,7 +191,16 @@
 			"high": "Высокий",
 			"xhigh": "Очень высокий",
 			"max": "Максимальный"
-		}
+		},
+		"inputPrice": "Ввод",
+		"outputPrice": "Вывод",
+		"cacheReadPrice": "В кэше",
+		"cacheWritePrice": "Запись кэша",
+		"averageCost": "Средняя стоимость",
+		"contextLabel": "Контекст",
+		"maxOutputLabel": "Макс. вывод",
+		"perMillion": "/1M",
+		"free": "Бесплатно"
 	},
 	"lockApiConfigAcrossModes": "Заблокировать конфигурацию API для всех режимов в этом рабочем пространстве",
 	"unlockApiConfigAcrossModes": "Конфигурация API заблокирована для всех режимов в этом рабочем пространстве (нажми, чтобы разблокировать)",

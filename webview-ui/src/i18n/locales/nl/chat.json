@@ -181,7 +181,16 @@
 			"high": "Hoog",
 			"xhigh": "Extra hoog",
 			"max": "Maximaal"
-		}
+		},
+		"inputPrice": "Invoer",
+		"outputPrice": "Uitvoer",
+		"cacheReadPrice": "In cache",
+		"cacheWritePrice": "Cache schrijven",
+		"averageCost": "Gemiddelde kosten",
+		"contextLabel": "Context",
+		"maxOutputLabel": "Max. uitvoer",
+		"perMillion": "/1M",
+		"free": "Gratis"
 	},
 	"lockApiConfigAcrossModes": "API-configuratie vergrendelen voor alle modi in deze werkruimte",
 	"unlockApiConfigAcrossModes": "API-configuratie is vergrendeld voor alle modi in deze werkruimte (klik om te ontgrendelen)",

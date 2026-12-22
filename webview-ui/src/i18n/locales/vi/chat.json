@@ -180,7 +180,16 @@
 			"high": "Cao",
 			"xhigh": "Cực cao",
 			"max": "Tối đa"
-		}
+		},
+		"inputPrice": "Đầu vào",
+		"outputPrice": "Đầu ra",
+		"cacheReadPrice": "Trong bộ nhớ đệm",
+		"cacheWritePrice": "Ghi bộ nhớ đệm",
+		"averageCost": "Chi phí trung bình",
+		"contextLabel": "Ngữ cảnh",
+		"maxOutputLabel": "Đầu ra tối đa",
+		"perMillion": "/1M",
+		"free": "Miễn phí"
 	},
 	"lockApiConfigAcrossModes": "Khóa cấu hình API cho tất cả chế độ trong workspace này",
 	"unlockApiConfigAcrossModes": "Cấu hình API đã bị khóa cho tất cả chế độ trong workspace này (nhấn để mở khóa)",

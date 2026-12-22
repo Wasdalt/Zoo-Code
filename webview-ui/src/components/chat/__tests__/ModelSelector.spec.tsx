@@ -614,6 +614,31 @@ describe("ModelSelector", () => {
 			expect(tooltip).toHaveTextContent("chat:modelSelector.cacheNotSupported")
 			expect(tooltip).toHaveTextContent("chat:modelSelector.toolsSupported")
 		})
+
+		test("renders pricing rows, cache cost, blended average cost, and context limits", () => {
+			render(
+				<ModelCapabilityTooltipContent
+					modelId="deepseek/deepseek-v4.1-flash"
+					modelInfo={{
+						displayName: "DeepSeek V4.1 Flash",
+						contextWindow: 1_000_000,
+						maxTokens: 384_000,
+						inputPrice: 0.15,
+						outputPrice: 0.6,
+						cacheReadsPrice: 0.003,
+						supportsImages: true,
+						supportsPromptCache: true,
+						supportsReasoningEffort: ["disable", "low", "high", "max"],
+					}}
+				/>,
+			)
+
+			const pricing = screen.getByTestId("model-tooltip-pricing")
+			expect(pricing).toHaveTextContent("$0.15chat:modelSelector.perMillion")
+			expect(pricing).toHaveTextContent("$0.60chat:modelSelector.perMillion")
+			expect(pricing).toHaveTextContent("$0.0030chat:modelSelector.perMillion")
+			expect(pricing).toHaveTextContent("$0.09chat:modelSelector.perMillion")
+		})
 	})
 
 	describe("pinned provider profiles", () => {

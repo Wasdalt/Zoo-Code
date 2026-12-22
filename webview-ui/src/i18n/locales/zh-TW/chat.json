@@ -207,7 +207,16 @@
 			"high": "高",
 			"xhigh": "超高",
 			"max": "最大"
-		}
+		},
+		"inputPrice": "輸入",
+		"outputPrice": "輸出",
+		"cacheReadPrice": "快取讀取",
+		"cacheWritePrice": "快取寫入",
+		"averageCost": "平均費用",
+		"contextLabel": "上下文",
+		"maxOutputLabel": "最大輸出",
+		"perMillion": "/1M",
+		"free": "免費"
 	},
 	"lockApiConfigAcrossModes": "鎖定此工作區所有模式的 API 設定",
 	"unlockApiConfigAcrossModes": "此工作區所有模式的 API 設定已鎖定（點擊解鎖）",

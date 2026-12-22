@@ -181,7 +181,16 @@
 			"high": "उच्च",
 			"xhigh": "अतिरिक्त उच्च",
 			"max": "अधिकतम"
-		}
+		},
+		"inputPrice": "इनपुट",
+		"outputPrice": "आउटपुट",
+		"cacheReadPrice": "कैश में",
+		"cacheWritePrice": "कैश लेखन",
+		"averageCost": "औसत लागत",
+		"contextLabel": "संदर्भ",
+		"maxOutputLabel": "अधिकतम आउटपुट",
+		"perMillion": "/1M",
+		"free": "मुफ़्त"
 	},
 	"lockApiConfigAcrossModes": "इस कार्यक्षेत्र में सभी मोड के लिए API कॉन्फ़िगरेशन लॉक करें",
 	"unlockApiConfigAcrossModes": "इस कार्यक्षेत्र में सभी मोड के लिए API कॉन्फ़िगरेशन लॉक है (अनलॉक करने के लिए क्लिक करें)",

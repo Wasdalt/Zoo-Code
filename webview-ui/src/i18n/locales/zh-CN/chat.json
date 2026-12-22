@@ -180,7 +180,16 @@
 			"high": "高",
 			"xhigh": "超高",
 			"max": "最大"
-		}
+		},
+		"inputPrice": "输入",
+		"outputPrice": "输出",
+		"cacheReadPrice": "缓存读取",
+		"cacheWritePrice": "缓存写入",
+		"averageCost": "平均费用",
+		"contextLabel": "上下文",
+		"maxOutputLabel": "最大输出",
+		"perMillion": "/1M",
+		"free": "免费"
 	},
 	"lockApiConfigAcrossModes": "锁定此工作区所有模式的 API 配置",
 	"unlockApiConfigAcrossModes": "此工作区所有模式的 API 配置已锁定（点击解锁）",

@@ -181,7 +181,16 @@
 			"high": "Yüksek",
 			"xhigh": "Çok yüksek",
 			"max": "Maksimum"
-		}
+		},
+		"inputPrice": "Giriş",
+		"outputPrice": "Çıkış",
+		"cacheReadPrice": "Önbellekte",
+		"cacheWritePrice": "Önbellek yazma",
+		"averageCost": "Ortalama maliyet",
+		"contextLabel": "Bağlam",
+		"maxOutputLabel": "Maks. çıkış",
+		"perMillion": "/1M",
+		"free": "Ücretsiz"
 	},
 	"lockApiConfigAcrossModes": "Bu çalışma alanındaki tüm modlarda API yapılandırmasını kilitle",
 	"unlockApiConfigAcrossModes": "Bu çalışma alanındaki tüm modlarda API yapılandırması kilitli (kilidi açmak için tıkla)",

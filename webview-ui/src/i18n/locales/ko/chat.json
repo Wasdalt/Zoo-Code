@@ -226,7 +226,16 @@
 			"high": "높음",
 			"xhigh": "매우 높음",
 			"max": "최대"
-		}
+		},
+		"inputPrice": "입력",
+		"outputPrice": "출력",
+		"cacheReadPrice": "캐시 읽기",
+		"cacheWritePrice": "캐시 쓰기",
+		"averageCost": "평균 비용",
+		"contextLabel": "컨텍스트",
+		"maxOutputLabel": "최대 출력",
+		"perMillion": "/1M",
+		"free": "무료"
 	},
 	"errorReadingFile": "파일 읽기 오류",
 	"noValidImages": "처리된 유효한 이미지가 없습니다",

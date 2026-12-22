@@ -93,9 +93,36 @@ function CapabilityLine({ supported, icon: Icon, label }: { supported: boolean; 
 	)
 }
 
+function formatPerMillionPrice(price: number, perMillionSuffix: string, freeLabel: string): string {
+	if (price <= 0) {
+		return freeLabel
+	}
+	const formatted = price < 0.01 ? price.toFixed(4) : price.toFixed(2)
+	return `$${formatted}${perMillionSuffix}`
+}
+
+function getAveragePricePerMillion(info: ModelInfo): number | undefined {
+	if (typeof info.inputPrice !== "number" || typeof info.outputPrice !== "number") {
+		return undefined
+	}
+	if (typeof info.cacheReadsPrice === "number") {
+		return info.inputPrice * 0.2 + info.cacheReadsPrice * 0.7 + info.outputPrice * 0.1
+	}
+	return info.inputPrice * 0.75 + info.outputPrice * 0.25
+}
+
+function SpecMetricRow({ label, value }: { label: string; value: string }) {
+	return (
+		<div className="flex items-center justify-between gap-4 text-[11px] leading-tight">
+			<span className="text-vscode-descriptionForeground shrink-0">{label}</span>
+			<span className="text-vscode-foreground font-medium tabular-nums text-right">{value}</span>
+		</div>
+	)
+}
+
 /**
- * Rich hover tooltip body detailing what a model supports (context, images,
- * reasoning efforts, prompt cache, and explicit tool-calling support).
+ * Rich hover tooltip body detailing model pricing, context limits, and
+ * supported capabilities (images, reasoning efforts, prompt cache, and tools).
  */
 export function ModelCapabilityTooltipContent({ modelId, modelInfo }: { modelId: string; modelInfo?: ModelInfo }) {
 	const { t } = useAppTranslation()
@@ -107,13 +134,52 @@ export function ModelCapabilityTooltipContent({ modelId, modelInfo }: { modelId:
 	const reasoning = getModelReasoningSummary(modelInfo)
 	const title = modelInfo.displayName ?? modelId
 	const hasSeparateId = Boolean(modelInfo.displayName && modelInfo.displayName !== modelId)
+	const perMillionSuffix = t("chat:modelSelector.perMillion", { defaultValue: "/1M" })
+	const freeLabel = t("chat:modelSelector.free", { defaultValue: "Free" })
+	const averageCost = getAveragePricePerMillion(modelInfo)
 
-	const limitParts: string[] = []
+	const specRows: Array<{ label: string; value: string }> = []
+	if (typeof modelInfo.inputPrice === "number") {
+		specRows.push({
+			label: t("chat:modelSelector.inputPrice", { defaultValue: "Input" }),
+			value: formatPerMillionPrice(modelInfo.inputPrice, perMillionSuffix, freeLabel),
+		})
+	}
+	if (typeof modelInfo.outputPrice === "number") {
+		specRows.push({
+			label: t("chat:modelSelector.outputPrice", { defaultValue: "Output" }),
+			value: formatPerMillionPrice(modelInfo.outputPrice, perMillionSuffix, freeLabel),
+		})
+	}
+	if (typeof modelInfo.cacheReadsPrice === "number") {
+		specRows.push({
+			label: t("chat:modelSelector.cacheReadPrice", { defaultValue: "Cache read" }),
+			value: formatPerMillionPrice(modelInfo.cacheReadsPrice, perMillionSuffix, freeLabel),
+		})
+	}
+	if (typeof modelInfo.cacheWritesPrice === "number") {
+		specRows.push({
+			label: t("chat:modelSelector.cacheWritePrice", { defaultValue: "Cache write" }),
+			value: formatPerMillionPrice(modelInfo.cacheWritesPrice, perMillionSuffix, freeLabel),
+		})
+	}
+	if (typeof averageCost === "number") {
+		specRows.push({
+			label: t("chat:modelSelector.averageCost", { defaultValue: "Average cost" }),
+			value: formatPerMillionPrice(averageCost, perMillionSuffix, freeLabel),
+		})
+	}
 	if (typeof modelInfo.contextWindow === "number" && modelInfo.contextWindow > 0) {
-		limitParts.push(`${formatLargeNumber(modelInfo.contextWindow, t)} ${t("chat:modelSelector.contextShort")}`)
+		specRows.push({
+			label: t("chat:modelSelector.contextLabel", { defaultValue: "Context" }),
+			value: formatLargeNumber(modelInfo.contextWindow, t),
+		})
 	}
 	if (typeof modelInfo.maxTokens === "number" && modelInfo.maxTokens > 0) {
-		limitParts.push(`${formatLargeNumber(modelInfo.maxTokens, t)} ${t("chat:modelSelector.outputShort")}`)
+		specRows.push({
+			label: t("chat:modelSelector.maxOutputLabel", { defaultValue: "Max output" }),
+			value: formatLargeNumber(modelInfo.maxTokens, t),
+		})
 	}
 
 	const reasoningLabel = reasoning.supported
@@ -123,17 +189,23 @@ export function ModelCapabilityTooltipContent({ modelId, modelInfo }: { modelId:
 		: t("chat:modelSelector.reasoningNotSupported")
 
 	return (
-		<div className="flex flex-col gap-2 p-0.5" data-testid="model-capability-tooltip">
+		<div className="flex flex-col gap-2 p-0.5 min-w-[210px]" data-testid="model-capability-tooltip">
 			<div className="flex flex-col gap-0.5">
-				<span className="font-medium text-xs text-vscode-foreground break-words">{title}</span>
+				<span className="font-semibold text-xs text-vscode-foreground break-words">{title}</span>
 				{hasSeparateId && (
 					<span className="text-[10px] text-vscode-descriptionForeground font-mono break-all">{modelId}</span>
 				)}
-				{limitParts.length > 0 && (
-					<span className="text-[11px] text-vscode-descriptionForeground">{limitParts.join(" · ")}</span>
-				)}
 			</div>
-			<div className="flex flex-col gap-1 border-t border-vscode-dropdown-border/60 pt-1">
+			{specRows.length > 0 && (
+				<div
+					className="flex flex-col gap-1 border-t border-vscode-dropdown-border/60 pt-1.5"
+					data-testid="model-tooltip-pricing">
+					{specRows.map((row) => (
+						<SpecMetricRow key={row.label} label={row.label} value={row.value} />
+					))}
+				</div>
+			)}
+			<div className="flex flex-col gap-1 border-t border-vscode-dropdown-border/60 pt-1.5">
 				<CapabilityLine
 					supported={Boolean(modelInfo.supportsImages)}
 					icon={Image}

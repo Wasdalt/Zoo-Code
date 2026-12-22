@@ -182,7 +182,16 @@
 			"high": "Alt",
 			"xhigh": "Extra alt",
 			"max": "Màxim"
-		}
+		},
+		"inputPrice": "Entrada",
+		"outputPrice": "Sortida",
+		"cacheReadPrice": "En memòria cau",
+		"cacheWritePrice": "Escriptura cau",
+		"averageCost": "Cost mitjà",
+		"contextLabel": "Context",
+		"maxOutputLabel": "Sortida màx.",
+		"perMillion": "/1M",
+		"free": "Gratuït"
 	},
 	"lockApiConfigAcrossModes": "Bloqueja la configuració de l'API a tots els modes en aquest espai de treball",
 	"unlockApiConfigAcrossModes": "La configuració de l'API està bloquejada a tots els modes en aquest espai de treball (fes clic per desbloquejar)",
