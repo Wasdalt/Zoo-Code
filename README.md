@@ -13,6 +13,15 @@
 
 > Your AI-Powered Dev Team, Right in Your Editor
 
+## Visual UI Showcase (Fork vs `upstream/main`)
+
+See the full side-by-side **Before / After** UI gallery (rendered on synthetic demo data): **[docs/ui-showcase/README.md](./docs/ui-showcase/README.md)**
+
+| Before (`upstream/main`) | After (`Wasdalt/Zoo-Code`) |
+| --- | --- |
+| <img src="./docs/ui-showcase/before/01-chat-workflow-before.png" alt="Before chat UI" width="360" /> | <img src="./docs/ui-showcase/after/01-chat-workflow-after.png" alt="After chat UI" width="360" /> |
+| <img src="./docs/ui-showcase/before/03-composer-before.png" alt="Before composer" width="360" /> | <img src="./docs/ui-showcase/after/04-model-popover-after.png" alt="After composer models and profiles" width="360" /> |
+
 ## We are Zoo Code
 
 > Zoo Code continues development of this project after the Roo team wound down
