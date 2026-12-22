@@ -1386,7 +1386,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 
 					<div
 						data-testid="composer-toolbar"
-						className="flex min-w-0 flex-nowrap items-center gap-1 px-2 pb-2 @min-[480px]/composer:gap-1.5 @min-[480px]/composer:px-4">
+						className="flex min-w-0 flex-nowrap items-center gap-1 px-2 pb-2 @min-[480px]/composer:gap-1.5">
 						<Popover open={composerMenuOpen} onOpenChange={setComposerMenuOpen}>
 							<PopoverTrigger
 								data-testid="composer-overflow-trigger"

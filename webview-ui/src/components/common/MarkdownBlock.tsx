@@ -323,10 +323,33 @@ const StyledMarkdown = styled.div`
 	}
 
 	li.task-list-item > input[type="checkbox"] {
-		margin-top: 0.24rem;
-		accent-color: var(--vscode-button-background);
+		appearance: none;
+		-webkit-appearance: none;
+		width: 14px;
+		height: 14px;
+		margin-top: 0.22rem;
+		border-radius: 4px;
+		border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 32%, transparent);
+		background-color: transparent;
+		display: inline-grid;
+		place-content: center;
 		flex-shrink: 0;
 		cursor: default;
+		opacity: 1;
+	}
+
+	li.task-list-item > input[type="checkbox"]:checked {
+		border-color: var(--vscode-button-background);
+		background-color: var(--vscode-button-background);
+	}
+
+	li.task-list-item > input[type="checkbox"]:checked::after {
+		content: "";
+		width: 8px;
+		height: 4.5px;
+		border-left: 1.8px solid var(--vscode-button-foreground);
+		border-bottom: 1.8px solid var(--vscode-button-foreground);
+		transform: translateY(-1px) rotate(-45deg);
 	}
 
 	.markdown-image-wrap {
