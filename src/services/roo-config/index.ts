@@ -190,6 +190,9 @@ export async function readFileIfExists(filePath: string): Promise<string | null>
  * ```
  */
 export async function discoverSubfolderRooDirectories(cwd: string): Promise<string[]> {
+	if (!cwd || !cwd.trim()) {
+		return []
+	}
 	try {
 		// Dynamic import to avoid vscode dependency at module load time
 		// This is necessary because file-search.ts imports vscode, which is not
@@ -277,8 +280,10 @@ export function getRooDirectoriesForCwd(cwd: string): string[] {
 	// Add global directory first
 	directories.push(getGlobalRooDirectory())
 
-	// Add project-local directory second
-	directories.push(getProjectRooDirectoryForCwd(cwd))
+	// Add project-local directory second only when a workspace/project path exists
+	if (cwd && cwd.trim()) {
+		directories.push(getProjectRooDirectoryForCwd(cwd))
+	}
 
 	return directories
 }
@@ -308,6 +313,10 @@ export async function getAllRooDirectoriesForCwd(cwd: string): Promise<string[]>
 	// Add global directory first
 	directories.push(getGlobalRooDirectory())
 
+	if (!cwd || !cwd.trim()) {
+		return directories
+	}
+
 	// Add project-local directory second
 	directories.push(getProjectRooDirectoryForCwd(cwd))
 
@@ -333,6 +342,10 @@ export async function getAllRooDirectoriesForCwd(cwd: string): Promise<string[]>
  * ```
  */
 export async function getAgentsDirectoriesForCwd(cwd: string): Promise<string[]> {
+	if (!cwd || !cwd.trim()) {
+		return []
+	}
+
 	const directories: string[] = []
 
 	// Always include the root directory
@@ -412,16 +425,14 @@ export async function loadConfiguration(
 	merged: string
 }> {
 	const globalDir = getGlobalRooDirectory()
-	const projectDir = getProjectRooDirectoryForCwd(cwd)
-
 	const globalFilePath = path.join(globalDir, relativePath)
-	const projectFilePath = path.join(projectDir, relativePath)
 
 	// Read global configuration
 	const globalContent = await readFileIfExists(globalFilePath)
 
-	// Read project-local configuration
-	const projectContent = await readFileIfExists(projectFilePath)
+	// Read project-local configuration only when cwd is non-empty
+	const projectContent =
+		cwd && cwd.trim() ? await readFileIfExists(path.join(getProjectRooDirectoryForCwd(cwd), relativePath)) : null
 
 	// Merge configurations - project overrides global
 	let merged = ""

@@ -1058,13 +1058,13 @@ Add your skill instructions here.
 		}
 
 		const provider = this.providerRef.deref()
-		if (!provider?.cwd) return
+		const cwd = provider?.cwd?.trim() || ""
 
-		// Watch for changes in skills directories
+		// Watch for changes in skills directories (always watch global dirs even without an open project)
 		const globalRooDir = getGlobalRooDirectory()
 		const globalAgentsDir = getGlobalAgentsDirectory()
-		const projectRooDir = path.join(provider.cwd, ".roo")
-		const projectAgentsDir = getProjectAgentsDirectoryForCwd(provider.cwd)
+		const projectRooDir = cwd ? path.join(cwd, ".roo") : null
+		const projectAgentsDir = cwd ? getProjectAgentsDirectoryForCwd(cwd) : null
 
 		// Watch global .roo skills directory
 		this.watchDirectory(path.join(globalRooDir, "skills"))
@@ -1072,21 +1072,29 @@ Add your skill instructions here.
 		// Watch global .agents skills directory
 		this.watchDirectory(path.join(globalAgentsDir, "skills"))
 
-		// Watch project .roo skills directory
-		this.watchDirectory(path.join(projectRooDir, "skills"))
+		if (projectRooDir) {
+			// Watch project .roo skills directory
+			this.watchDirectory(path.join(projectRooDir, "skills"))
+		}
 
-		// Watch project .agents skills directory
-		this.watchDirectory(path.join(projectAgentsDir, "skills"))
+		if (projectAgentsDir) {
+			// Watch project .agents skills directory
+			this.watchDirectory(path.join(projectAgentsDir, "skills"))
+		}
 
 		// Watch mode-specific directories for all available modes
 		const modesList = await this.getAvailableModes()
 		for (const mode of modesList) {
 			// .roo mode-specific
 			this.watchDirectory(path.join(globalRooDir, `skills-${mode}`))
-			this.watchDirectory(path.join(projectRooDir, `skills-${mode}`))
+			if (projectRooDir) {
+				this.watchDirectory(path.join(projectRooDir, `skills-${mode}`))
+			}
 			// .agents mode-specific
 			this.watchDirectory(path.join(globalAgentsDir, `skills-${mode}`))
-			this.watchDirectory(path.join(projectAgentsDir, `skills-${mode}`))
+			if (projectAgentsDir) {
+				this.watchDirectory(path.join(projectAgentsDir, `skills-${mode}`))
+			}
 		}
 	}
 

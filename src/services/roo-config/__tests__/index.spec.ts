@@ -244,6 +244,30 @@ describe("RooConfigService", () => {
 
 			expect(result).toEqual([path.join("/mock/home", ".roo"), path.join(cwd, ".roo")])
 		})
+
+		it("should return only global directory when cwd is empty", () => {
+			expect(getRooDirectoriesForCwd("")).toEqual([path.join("/mock/home", ".roo")])
+			expect(getRooDirectoriesForCwd("   ")).toEqual([path.join("/mock/home", ".roo")])
+		})
+	})
+
+	describe("empty cwd handling", () => {
+		it("should skip project and subfolder lookups when cwd is empty", async () => {
+			expect(await discoverSubfolderRooDirectories("")).toEqual([])
+			expect(await getAllRooDirectoriesForCwd("")).toEqual([path.join("/mock/home", ".roo")])
+			expect(await getAgentsDirectoriesForCwd("")).toEqual([])
+			expect(mockExecuteRipgrep).not.toHaveBeenCalled()
+
+			mockReadFile.mockResolvedValueOnce("global only")
+			const loaded = await loadConfiguration("rules/rules.md", "")
+			expect(loaded).toEqual({
+				global: "global only",
+				project: null,
+				merged: "global only",
+			})
+			expect(mockReadFile).toHaveBeenCalledTimes(1)
+			expect(mockReadFile).toHaveBeenCalledWith(path.join("/mock/home", ".roo", "rules/rules.md"), "utf-8")
+		})
 	})
 
 	describe("loadConfiguration", () => {

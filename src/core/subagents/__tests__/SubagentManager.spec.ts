@@ -511,4 +511,60 @@ describe("SubagentManager safety, isolation, and parallel runner", () => {
 			mockBuildApiHandler.mockReset()
 		}
 	})
+
+	it("includes custom instructions and project AGENTS.md rules in subagent system prompt", async () => {
+		const fsPromises = await import("fs/promises")
+		const os = await import("os")
+		const path = await import("path")
+		const tmpDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), "zoo-subagent-rules-"))
+		let capturedSystemPrompt = ""
+
+		const createMessageMock = vi.fn().mockImplementation((systemPrompt: string) => {
+			capturedSystemPrompt = systemPrompt
+			return (async function* () {
+				yield { type: "text", text: "Followed rules." }
+			})()
+		})
+
+		mockBuildApiHandler.mockReturnValue({
+			getModel: () => ({ id: "deepseek-v4.1-flash", info: { contextWindow: 128_000, supportsImages: false } }),
+			createMessage: createMessageMock,
+		})
+
+		const fakeProvider = {
+			getState: vi.fn().mockResolvedValue({
+				apiConfiguration: { apiProvider: providerIdentifiers.commandCode },
+				customInstructions: "Global subagent rule",
+			}),
+			getMcpHub: vi.fn().mockReturnValue(undefined),
+			context: undefined,
+		} as unknown as ClineProvider
+
+		const parentTask = {
+			taskId: "parent-rules",
+			cwd: tmpDir,
+			abort: false,
+			abandoned: false,
+			providerRef: new WeakRef(fakeProvider),
+			apiConfiguration: { apiProvider: providerIdentifiers.commandCode },
+			registerSubagentAbortController: vi.fn(),
+			unregisterSubagentAbortController: vi.fn(),
+			userInputContent: vi.fn(),
+		} as unknown as Task
+
+		try {
+			await fsPromises.writeFile(path.join(tmpDir, "AGENTS.md"), "Subagent must respect AGENTS.md", "utf8")
+			const states = await runParallelSubagents({
+				briefs: [{ role: "Auditor", access: "read_only", prompt: "Check repo" }],
+				parentTask,
+				maxTurns: 2,
+			})
+			expect(states[0].status).toBe("completed")
+			expect(capturedSystemPrompt).toContain("Global subagent rule")
+			expect(capturedSystemPrompt).toContain("Subagent must respect AGENTS.md")
+		} finally {
+			mockBuildApiHandler.mockReset()
+			await fsPromises.rm(tmpDir, { recursive: true, force: true })
+		}
+	})
 })

@@ -25,6 +25,8 @@ import type { ApiStreamChunk } from "../../api/transform/stream"
 import { formatResponse } from "../prompts/responses"
 import { getNativeTools } from "../prompts/tools/native-tools"
 import { filterNativeToolsForMode } from "../prompts/tools/filter-tools-for-mode"
+import { addCustomInstructions } from "../prompts/sections/custom-instructions"
+import { getModeSelection } from "../../shared/modes"
 import {
 	DEFAULT_SUBAGENT_MAX_TURNS,
 	MAX_PARALLEL_SUBAGENTS,
@@ -105,6 +107,7 @@ const FORBIDDEN_SUBAGENT_TOOLS = new Set<string>([
 
 const MAX_TOOL_RESULT_CHARS = 12_000
 const MAX_SUBAGENT_CONVERSATION_CHARS = 120_000
+const MAX_SUBAGENT_CUSTOM_INSTRUCTIONS_CHARS = 16_000
 
 interface SubagentBoardNote {
 	fromRole: string
@@ -486,6 +489,7 @@ function buildSubagentSystemPrompt(
 	access: SubagentAccessMode,
 	isolated: boolean,
 	hasSiblingBoard = false,
+	customInstructionsSection?: string,
 ): string {
 	const accessRule =
 		access === "read_only"
@@ -507,7 +511,36 @@ function buildSubagentSystemPrompt(
 				]
 			: []),
 		"- When finished, call `attempt_completion` with a concise, factual summary including exact file paths and findings or changes.",
+		...(customInstructionsSection?.trim() ? ["", customInstructionsSection.trim()] : []),
 	].join("\n")
+}
+
+async function loadSubagentCustomInstructions(parentTask: Task, cwd: string, effectiveMode: string): Promise<string> {
+	try {
+		const provider = parentTask.providerRef.deref()
+		const state = await provider?.getState()
+		const promptComponent = state?.customModePrompts?.[effectiveMode]
+		const { baseInstructions } = getModeSelection(effectiveMode, promptComponent, state?.customModes)
+		const raw = await addCustomInstructions(baseInstructions, state?.customInstructions || "", cwd, effectiveMode, {
+			language: state?.language,
+			settings: {
+				todoListEnabled: false,
+				useAgentRules: true,
+				enableSubfolderRules: state?.enableSubfolderRules ?? false,
+				newTaskRequireTodos: false,
+			},
+		})
+		const trimmed = raw.trim()
+		if (!trimmed) {
+			return ""
+		}
+		if (trimmed.length <= MAX_SUBAGENT_CUSTOM_INSTRUCTIONS_CHARS) {
+			return trimmed
+		}
+		return `${trimmed.slice(0, MAX_SUBAGENT_CUSTOM_INSTRUCTIONS_CHARS)}\n\n...[custom instructions truncated]...`
+	} catch {
+		return ""
+	}
 }
 
 async function executeHeadlessCommand(
@@ -1377,6 +1410,7 @@ async function runSingleSubagent(
 
 	const effectiveMode =
 		(typeof brief.mode === "string" && brief.mode.trim()) || (stateEntry.access === "write" ? "code" : "ask")
+	const customInstructionsSection = await loadSubagentCustomInstructions(parentTask, sandbox.cwd, effectiveMode)
 
 	const record: SubagentSessionRecord = {
 		id: stateEntry.id,
@@ -1391,6 +1425,7 @@ async function runSingleSubagent(
 			stateEntry.access,
 			sandbox.isolated,
 			Boolean(sharedBoard),
+			customInstructionsSection,
 		),
 		sandbox,
 		conversation: [{ role: "user", content: brief.prompt }],

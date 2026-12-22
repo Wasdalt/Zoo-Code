@@ -232,10 +232,12 @@ async function readTextFilesFromDirectory(
 function formatDirectoryContent(files: Array<{ filename: string; content: string }>, cwd: string): string {
 	if (files.length === 0) return ""
 
+	const hasCwd = Boolean(cwd && cwd.trim())
+
 	return files
 		.map((file) => {
-			// Compute relative path for display
-			const displayPath = path.relative(cwd, file.filename)
+			// Compute relative path for display when a project cwd is active; otherwise keep full path
+			const displayPath = hasCwd ? path.relative(cwd, file.filename) : file.filename
 			return `# Rules from ${displayPath}:\n${file.content}`
 		})
 		.join("\n\n")
@@ -281,6 +283,10 @@ async function loadRuleFilesFromDirectories(
 	// If we found rules in .roo/rules/ directories, return them
 	if (rules.length > 0) {
 		return "\n# Rules from .roo directories:\n\n" + rules.join("\n\n")
+	}
+
+	if (!cwd || !cwd.trim()) {
+		return ""
 	}
 
 	// Fall back to existing behavior for legacy .roorules/.clinerules files
@@ -434,9 +440,11 @@ export async function addCustomInstructions(
 ): Promise<string> {
 	const sections = []
 	const failures = options.failures
+	const hasCwd = Boolean(cwd && cwd.trim())
 
 	// Share discovery within this prompt, but pick up new rule directories on the next request.
-	const subfolderRooDirs = options.settings?.enableSubfolderRules ? await discoverSubfolderRooDirectories(cwd) : []
+	const subfolderRooDirs =
+		hasCwd && options.settings?.enableSubfolderRules ? await discoverSubfolderRooDirectories(cwd) : []
 	const rooDirectories = [...getRooDirectoriesForCwd(cwd), ...subfolderRooDirs]
 
 	// Load mode-specific rules if mode is provided
@@ -462,7 +470,7 @@ export async function addCustomInstructions(
 		if (modeRules.length > 0) {
 			modeRuleContent = "\n" + modeRules.join("\n\n")
 			usedRuleFile = `rules-${mode} directories`
-		} else {
+		} else if (hasCwd) {
 			// Fall back to existing behavior for legacy files
 			const rooModeRuleFile = `.roorules-${mode}`
 			modeRuleContent = await safeReadFile(path.join(cwd, rooModeRuleFile), failures)
@@ -514,7 +522,7 @@ export async function addCustomInstructions(
 
 	// Add AGENTS.md content if enabled (default: true)
 	// Load from root and optionally subdirectories with .roo folders based on enableSubfolderRules setting
-	if (options.settings?.useAgentRules !== false) {
+	if (hasCwd && options.settings?.useAgentRules !== false) {
 		const agentRulesContent = await loadAllAgentRulesFiles(
 			cwd,
 			[cwd, ...subfolderRooDirs.map((dir) => path.dirname(dir))],
