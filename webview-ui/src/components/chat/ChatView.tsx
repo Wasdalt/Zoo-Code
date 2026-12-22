@@ -13,7 +13,7 @@ import { Virtualizer, type VirtualizerHandle } from "virtua"
 import removeMd from "remove-markdown"
 import useSound from "use-sound"
 import { LRUCache } from "lru-cache"
-import { ArrowDown } from "lucide-react"
+import { ArrowDown, ChevronDown, ChevronUp, Search, X } from "lucide-react"
 
 import { useDebounceEffect } from "@src/utils/useDebounceEffect"
 import { appendImages } from "@src/utils/imageUtils"
@@ -21,6 +21,8 @@ import { getCostBreakdownIfNeeded } from "@src/utils/costFormatting"
 import { batchNearby } from "@src/utils/batchNearby"
 import { isBoundary, isIgnorableBetweenTargets } from "@src/utils/chatBatchingPredicates"
 import { groupChatSteps, isStepGroupItem, isTodoChecklistItem, type ChatDisplayItem } from "@src/utils/stepGrouping"
+import { findChatFeedMatches } from "@src/utils/chatSearch"
+import { chatMenuSurfaceClassName } from "./chatControlStyles"
 
 import type {
 	ClineAsk,
@@ -1590,10 +1592,60 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 
 	const promptEntries = useMemo(() => buildPromptEntries(feedItems), [feedItems])
 	const [firstVisibleFeedIndex, setFirstVisibleFeedIndex] = useState(0)
+	const [isChatSearchOpen, setIsChatSearchOpen] = useState(false)
+	const [chatSearchQuery, setChatSearchQuery] = useState("")
+	const [chatSearchCursor, setChatSearchCursor] = useState(0)
 
 	useEffect(() => {
 		setFirstVisibleFeedIndex(0)
+		setIsChatSearchOpen(false)
+		setChatSearchQuery("")
+		setChatSearchCursor(0)
 	}, [task?.ts])
+
+	const chatSearchMatches = useMemo(
+		() => (isChatSearchOpen ? findChatFeedMatches(feedItems, chatSearchQuery) : []),
+		[isChatSearchOpen, feedItems, chatSearchQuery],
+	)
+
+	const chatSearchMatchIndices = useMemo(
+		() => new Set(chatSearchMatches.map((m) => m.feedIndex)),
+		[chatSearchMatches],
+	)
+
+	const activeChatSearchMatch =
+		chatSearchMatches.length > 0
+			? chatSearchMatches[Math.min(chatSearchCursor, chatSearchMatches.length - 1)]
+			: undefined
+
+	const jumpToChatSearchMatch = useCallback(
+		(nextCursor: number) => {
+			if (chatSearchMatches.length === 0) return
+			const normalized =
+				((nextCursor % chatSearchMatches.length) + chatSearchMatches.length) % chatSearchMatches.length
+			setChatSearchCursor(normalized)
+			const match = chatSearchMatches[normalized]
+			if (match.stepGroupTs !== undefined) {
+				setExpandedStepGroups((prev) => ({ ...prev, [match.stepGroupTs!]: true }))
+			}
+			enterUserBrowsingHistory("keyboard-nav-up")
+			virtualizerRef.current?.scrollToIndex(match.feedIndex, { align: "center", smooth: true })
+		},
+		[chatSearchMatches, enterUserBrowsingHistory],
+	)
+
+	useEffect(() => {
+		if (!isChatSearchOpen || !chatSearchQuery.trim() || chatSearchMatches.length === 0) {
+			return
+		}
+		setChatSearchCursor(0)
+		const firstMatch = chatSearchMatches[0]
+		if (firstMatch.stepGroupTs !== undefined) {
+			setExpandedStepGroups((prev) => ({ ...prev, [firstMatch.stepGroupTs!]: true }))
+		}
+		enterUserBrowsingHistory("keyboard-nav-up")
+		virtualizerRef.current?.scrollToIndex(firstMatch.feedIndex, { align: "center", smooth: true })
+	}, [isChatSearchOpen, chatSearchQuery, chatSearchMatches, enterUserBrowsingHistory])
 
 	const handlePromptNavigatorScroll = useCallback(() => {
 		handleViewportScroll()
@@ -1862,6 +1914,23 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 
 	const itemContent = useCallback(
 		(index: number, item: ChatFeedItem) => {
+			const wrapSearchHighlight = (node: React.ReactNode) => {
+				if (!isChatSearchOpen || !chatSearchMatchIndices.has(index)) {
+					return node
+				}
+				const isActive = activeChatSearchMatch?.feedIndex === index
+				return (
+					<div
+						className={
+							isActive
+								? "mx-1 rounded-lg bg-vscode-editor-findMatchHighlightBackground/30 ring-1 ring-vscode-focusBorder/70 transition-colors"
+								: "border-l-2 border-vscode-editor-findMatchHighlightBackground/60"
+						}>
+						{node}
+					</div>
+				)
+			}
+
 			if (isFileChangesFeedItem(item)) {
 				return (
 					<FileChangesPanel
@@ -1876,20 +1945,20 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 				const isStepGroupExpanded = item.isActive
 					? expandedStepGroups[item.ts] !== false
 					: Boolean(expandedStepGroups[item.ts])
-				return (
+				return wrapSearchHighlight(
 					<StepGroupRow
 						group={item}
 						isExpanded={isStepGroupExpanded}
 						isLastGroup={isLast}
 						onToggleExpand={toggleStepGroup}
 						renderMessage={renderGroupMessage}
-					/>
+					/>,
 				)
 			}
 			if (isTodoChecklistItem(item)) {
-				return <LiveTodoChecklist todos={item.todos} isActive={isTaskRunning} />
+				return wrapSearchHighlight(<LiveTodoChecklist todos={item.todos} isActive={isTaskRunning} />)
 			}
-			return renderChatRow(item, isLast)
+			return wrapSearchHighlight(renderChatRow(item, isLast))
 		},
 		[
 			lastMessageIndex,
@@ -1901,6 +1970,9 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 			currentTaskId,
 			visiblePendingChanges,
 			isTaskRunning,
+			isChatSearchOpen,
+			chatSearchMatchIndices,
+			activeChatSearchMatch?.feedIndex,
 		],
 	)
 
@@ -2069,6 +2141,16 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 						contextTokens={apiMetrics.contextTokens}
 						buttonsDisabled={sendingDisabled}
 						handleCondenseContext={handleCondenseContext}
+						isChatSearchOpen={isChatSearchOpen}
+						onToggleChatSearch={() =>
+							setIsChatSearchOpen((prev) => {
+								if (prev) {
+									setChatSearchQuery("")
+									setChatSearchCursor(0)
+								}
+								return !prev
+							})
+						}
 					/>
 
 					<DynamicToolsStatus />
@@ -2101,6 +2183,80 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 			{task && (
 				<>
 					<div className="relative flex-1 flex min-h-0" ref={scrollContainerRef}>
+						{isChatSearchOpen && (
+							<div
+								className="absolute top-2 right-3 z-20 w-[min(320px,calc(100%-24px))]"
+								data-testid="chat-search-bar">
+								<div
+									className={`flex items-center gap-1 px-2.5 py-1 border bg-vscode-editor-background/95 backdrop-blur-sm ${chatMenuSurfaceClassName}`}>
+									<Search className="size-3.5 text-vscode-descriptionForeground/75 shrink-0" />
+									<input
+										type="text"
+										autoFocus
+										data-testid="chat-search-input"
+										value={chatSearchQuery}
+										onChange={(e) => setChatSearchQuery(e.target.value)}
+										onKeyDown={(e) => {
+											if (e.key === "Enter") {
+												e.preventDefault()
+												jumpToChatSearchMatch(chatSearchCursor + (e.shiftKey ? -1 : 1))
+											} else if (e.key === "Escape") {
+												e.preventDefault()
+												setIsChatSearchOpen(false)
+												setChatSearchQuery("")
+												setChatSearchCursor(0)
+											}
+										}}
+										placeholder={t("chat:task.searchPlaceholder", {
+											defaultValue: "Search in current chat...",
+										})}
+										className="flex-1 min-w-0 bg-transparent text-xs text-vscode-input-foreground placeholder:text-vscode-input-placeholderForeground focus:outline-none border-0"
+									/>
+									{chatSearchQuery.trim() && (
+										<span
+											className="text-[11px] text-vscode-descriptionForeground tabular-nums shrink-0 pr-0.5"
+											data-testid="chat-search-count">
+											{chatSearchMatches.length > 0
+												? `${Math.min(chatSearchCursor, chatSearchMatches.length - 1) + 1}/${chatSearchMatches.length}`
+												: "0/0"}
+										</span>
+									)}
+									<button
+										type="button"
+										data-testid="chat-search-prev"
+										disabled={chatSearchMatches.length === 0}
+										onClick={() => jumpToChatSearchMatch(chatSearchCursor - 1)}
+										title={t("chat:task.previousMatch", { defaultValue: "Previous match" })}
+										aria-label={t("chat:task.previousMatch", { defaultValue: "Previous match" })}
+										className="p-0.5 rounded text-vscode-descriptionForeground hover:text-vscode-foreground hover:bg-vscode-toolbar-hoverBackground disabled:opacity-35 bg-transparent border-0 cursor-pointer disabled:cursor-default">
+										<ChevronUp className="size-3.5" />
+									</button>
+									<button
+										type="button"
+										data-testid="chat-search-next"
+										disabled={chatSearchMatches.length === 0}
+										onClick={() => jumpToChatSearchMatch(chatSearchCursor + 1)}
+										title={t("chat:task.nextMatch", { defaultValue: "Next match" })}
+										aria-label={t("chat:task.nextMatch", { defaultValue: "Next match" })}
+										className="p-0.5 rounded text-vscode-descriptionForeground hover:text-vscode-foreground hover:bg-vscode-toolbar-hoverBackground disabled:opacity-35 bg-transparent border-0 cursor-pointer disabled:cursor-default">
+										<ChevronDown className="size-3.5" />
+									</button>
+									<button
+										type="button"
+										data-testid="chat-search-close"
+										onClick={() => {
+											setIsChatSearchOpen(false)
+											setChatSearchQuery("")
+											setChatSearchCursor(0)
+										}}
+										title={t("chat:task.closeSearch", { defaultValue: "Close search" })}
+										aria-label={t("chat:task.closeSearch", { defaultValue: "Close search" })}
+										className="p-0.5 rounded text-vscode-descriptionForeground hover:text-vscode-foreground hover:bg-vscode-toolbar-hoverBackground bg-transparent border-0 cursor-pointer">
+										<X className="size-3.5" />
+									</button>
+								</div>
+							</div>
+						)}
 						<div
 							ref={scrollViewportRef}
 							data-testid="virtuoso-item-list"

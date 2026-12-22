@@ -64,5 +64,12 @@
 	"expandSubtasks": "Développer les sous-tâches",
 	"collapseSubtasks": "Réduire les sous-tâches",
 	"delegatedTag": "En attente de sous-tâche",
-	"interruptedTag": "Interrompue"
+	"interruptedTag": "Interrompue",
+	"noWorkspace": "Aucun projet",
+	"groupByProject": "Grouper par projet",
+	"noSearchResults": "Aucune conversation correspondante",
+	"noTasksInWorkspace": "Aucune conversation dans cet espace de travail",
+	"showAllConversations": "Afficher tous les espaces",
+	"recentSection": "Récentes",
+	"earlierSection": "Plus anciennes"
 }

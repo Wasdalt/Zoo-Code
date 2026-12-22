@@ -507,5 +507,25 @@ describe("TaskHeader", () => {
 			fireEvent.click(screen.getByTestId("task-edit-prompt-button"))
 			expect(screen.getByRole("textbox")).toHaveValue("Initial task prompt")
 		})
+
+		it("triggers chat search callback and allows renaming directly from the collapsed header", () => {
+			const onToggleChatSearch = vi.fn()
+			mockExtensionState.currentTaskItem = { id: "test-task-id", task: "Initial task prompt" }
+			renderTaskHeader({ onToggleChatSearch, isChatSearchOpen: false })
+
+			fireEvent.click(screen.getByTestId("chat-search-toggle"))
+			expect(onToggleChatSearch).toHaveBeenCalledTimes(1)
+
+			fireEvent.click(screen.getByTestId("header-rename-title-button"))
+			const input = screen.getByTestId("task-title-input")
+			fireEvent.change(input, { target: { value: "Quick Header Title" } })
+			fireEvent.keyDown(input, { key: "Enter" })
+
+			expect(mockPostMessage).toHaveBeenCalledWith({
+				type: "renameTaskWithId",
+				taskId: "test-task-id",
+				text: "Quick Header Title",
+			})
+		})
 	})
 })

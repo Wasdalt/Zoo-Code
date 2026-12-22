@@ -15,7 +15,15 @@
 		"openApiHistory": "Obrir historial d'API",
 		"openUiHistory": "Obrir historial d'UI",
 		"backToParentTask": "Tasca principal",
-		"waitingOnSubtask": "Esperant subtasca"
+		"waitingOnSubtask": "Esperant subtasca",
+		"searchInChat": "Cerca al xat",
+		"searchPlaceholder": "Cerca al xat actual...",
+		"previousMatch": "Coincidència anterior",
+		"nextMatch": "Següent coincidència",
+		"closeSearch": "Tanca la cerca",
+		"renameChat": "Canvia el nom del xat",
+		"titleLabel": "Títol",
+		"promptLabel": "Indicació"
 	},
 	"unpin": "Desfixar",
 	"pin": "Fixar",

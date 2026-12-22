@@ -12,6 +12,7 @@ type TaskTitleEditorProps = {
 	item: Pick<HistoryItem, "id" | "task" | "title" | "autoTitle">
 	onDone: () => void
 	className?: string
+	singleLine?: boolean
 }
 
 // Titles are a single line: line breaks and repeated whitespace collapse to one space.
@@ -23,7 +24,7 @@ const normalizeTitle = (text: string) => text.replace(/\s+/g, " ").trim()
  *
  * It wraps instead of scrolling sideways so a long title stays readable at narrow widths.
  */
-export const TaskTitleEditor = ({ item, onDone, className }: TaskTitleEditorProps) => {
+export const TaskTitleEditor = ({ item, onDone, className, singleLine = false }: TaskTitleEditorProps) => {
 	const { t } = useAppTranslation()
 	const [value, setValue] = useState(() => normalizeTitle(getTaskDisplayTitle(item)))
 
@@ -46,7 +47,7 @@ export const TaskTitleEditor = ({ item, onDone, className }: TaskTitleEditorProp
 	// Let keydown keep bubbling: VS Code's webview host listens on `window` to run
 	// clipboard and undo shortcuts, so stopping propagation breaks paste (Cmd/Ctrl+V).
 	const handleKeyDown = useCallback(
-		(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+		(e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
 			if (e.key === "Enter") {
 				// IME users press Enter to confirm a conversion candidate, not to save.
 				if (e.nativeEvent.isComposing || e.keyCode === 229) {
@@ -61,6 +62,28 @@ export const TaskTitleEditor = ({ item, onDone, className }: TaskTitleEditorProp
 		},
 		[save, onDone],
 	)
+
+	if (singleLine) {
+		return (
+			<input
+				type="text"
+				data-testid="task-title-input"
+				aria-label={t("history:renameTask")}
+				placeholder={normalizeTitle(item.task)}
+				value={value}
+				autoFocus
+				onFocus={(e) => e.currentTarget.select()}
+				onChange={(e) => setValue(e.target.value)}
+				onKeyDown={handleKeyDown}
+				onBlur={onDone}
+				onClick={(e) => e.stopPropagation()}
+				className={cn(
+					"flex-1 min-w-0 h-6 rounded-md border border-vscode-focusBorder bg-vscode-input-background text-vscode-input-foreground px-2 py-0 text-xs leading-6 select-text focus:outline-none",
+					className,
+				)}
+			/>
+		)
+	}
 
 	return (
 		<AutosizeTextarea

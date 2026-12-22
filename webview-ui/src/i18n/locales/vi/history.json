@@ -49,5 +49,12 @@
 	"expandSubtasks": "Mở rộng tác vụ con",
 	"collapseSubtasks": "Thu gọn tác vụ con",
 	"delegatedTag": "Đang chờ nhiệm vụ con",
-	"interruptedTag": "Bị gián đoạn"
+	"interruptedTag": "Bị gián đoạn",
+	"noWorkspace": "Không có dự án",
+	"groupByProject": "Nhóm theo dự án",
+	"noSearchResults": "Không có cuộc trò chuyện phù hợp",
+	"noTasksInWorkspace": "Không có cuộc trò chuyện nào trong không gian làm việc này",
+	"showAllConversations": "Hiển thị tất cả không gian làm việc",
+	"recentSection": "Gần đây",
+	"earlierSection": "Trước đó"
 }

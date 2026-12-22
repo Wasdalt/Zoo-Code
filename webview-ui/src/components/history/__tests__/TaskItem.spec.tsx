@@ -146,4 +146,12 @@ describe("TaskItem", () => {
 
 		expect(screen.queryByTestId("rename-task-button")).not.toBeInTheDocument()
 	})
+
+	it("marks recently used tasks and leaves older tasks unmarked", () => {
+		render(<TaskItem item={{ ...mockTask, id: "recent", ts: Date.now() - 60_000 }} variant="full" />)
+		expect(screen.getByTestId("task-item-recent")).toHaveAttribute("data-recent", "true")
+
+		render(<TaskItem item={{ ...mockTask, id: "old", ts: Date.now() - 72 * 60 * 60 * 1000 }} variant="full" />)
+		expect(screen.getByTestId("task-item-old")).not.toHaveAttribute("data-recent")
+	})
 })

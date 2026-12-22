@@ -58,5 +58,12 @@
 	"expandSubtasks": "Perluas subtask",
 	"collapseSubtasks": "Tutup subtask",
 	"delegatedTag": "Menunggu subtugas",
-	"interruptedTag": "Terganggu"
+	"interruptedTag": "Terganggu",
+	"noWorkspace": "Tanpa proyek",
+	"groupByProject": "Kelompokkan menurut proyek",
+	"noSearchResults": "Tidak ada percakapan yang cocok",
+	"noTasksInWorkspace": "Tidak ada percakapan di ruang kerja ini",
+	"showAllConversations": "Tampilkan semua ruang kerja",
+	"recentSection": "Terbaru",
+	"earlierSection": "Sebelumnya"
 }

@@ -15,7 +15,15 @@
 		"openApiHistory": "Открыть историю API",
 		"openUiHistory": "Открыть историю UI",
 		"backToParentTask": "Родительская задача",
-		"waitingOnSubtask": "Ожидание подзадачи"
+		"waitingOnSubtask": "Ожидание подзадачи",
+		"searchInChat": "Поиск по текущему чату",
+		"searchPlaceholder": "Поиск в текущем чате...",
+		"previousMatch": "Предыдущее совпадение",
+		"nextMatch": "Следующее совпадение",
+		"closeSearch": "Закрыть поиск",
+		"renameChat": "Переименовать чат",
+		"titleLabel": "Название",
+		"promptLabel": "Промпт"
 	},
 	"unpin": "Открепить",
 	"pin": "Закрепить",

@@ -53,5 +53,12 @@
 	"expandSubtasks": "Expand subtasks",
 	"collapseSubtasks": "Collapse subtasks",
 	"delegatedTag": "Waiting on subtask",
-	"interruptedTag": "Interrupted"
+	"interruptedTag": "Interrupted",
+	"noWorkspace": "No project",
+	"groupByProject": "Group by project",
+	"noSearchResults": "No matching conversations",
+	"noTasksInWorkspace": "No conversations in this workspace",
+	"showAllConversations": "Show all workspaces",
+	"recentSection": "Recent",
+	"earlierSection": "Earlier"
 }

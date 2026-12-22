@@ -49,5 +49,12 @@
 	"expandSubtasks": "展開子工作",
 	"collapseSubtasks": "收起子工作",
 	"delegatedTag": "等待子任務",
-	"interruptedTag": "已中斷"
+	"interruptedTag": "已中斷",
+	"noWorkspace": "無專案",
+	"groupByProject": "依專案分組",
+	"noSearchResults": "沒有符合的對話",
+	"noTasksInWorkspace": "此工作區中沒有對話",
+	"showAllConversations": "顯示所有工作區",
+	"recentSection": "最近",
+	"earlierSection": "較早"
 }

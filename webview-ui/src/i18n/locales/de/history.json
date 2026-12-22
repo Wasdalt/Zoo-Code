@@ -60,5 +60,12 @@
 	"expandSubtasks": "Teilaufgaben erweitern",
 	"collapseSubtasks": "Teilaufgaben einklappen",
 	"delegatedTag": "Wartet auf Unteraufgabe",
-	"interruptedTag": "Unterbrochen"
+	"interruptedTag": "Unterbrochen",
+	"noWorkspace": "Kein Projekt",
+	"groupByProject": "Nach Projekt gruppieren",
+	"noSearchResults": "Keine passenden Unterhaltungen",
+	"noTasksInWorkspace": "Keine Unterhaltungen in diesem Arbeitsbereich",
+	"showAllConversations": "Alle Arbeitsbereiche anzeigen",
+	"recentSection": "Aktuell",
+	"earlierSection": "Früher"
 }

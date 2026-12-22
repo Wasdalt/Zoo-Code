@@ -15,7 +15,15 @@
 		"openApiHistory": "Open API History",
 		"openUiHistory": "Open UI History",
 		"backToParentTask": "Parent task",
-		"waitingOnSubtask": "Waiting on subtask"
+		"waitingOnSubtask": "Waiting on subtask",
+		"searchInChat": "Search in chat",
+		"searchPlaceholder": "Search in current chat...",
+		"previousMatch": "Previous match",
+		"nextMatch": "Next match",
+		"closeSearch": "Close search",
+		"renameChat": "Rename chat",
+		"titleLabel": "Title",
+		"promptLabel": "Prompt"
 	},
 	"unpin": "Unpin",
 	"pin": "Pin",

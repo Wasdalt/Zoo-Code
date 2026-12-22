@@ -17,6 +17,15 @@ export function getTaskDisplayTitle(item: Pick<HistoryItem, "task" | "title" | "
 	return item.title || item.autoTitle || item.task
 }
 
+export const RECENT_TASK_WINDOW_MS = 24 * 60 * 60 * 1000
+
+export function isRecentlyUsedTask(ts: number | undefined, now = Date.now()): boolean {
+	if (!ts || !Number.isFinite(ts)) {
+		return false
+	}
+	return now - ts >= 0 && now - ts < RECENT_TASK_WINDOW_MS
+}
+
 /**
  * A node in the subtask tree, representing a task and its recursively nested children.
  */

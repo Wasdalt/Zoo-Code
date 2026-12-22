@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect, useMemo, useCallback } from "react"
 import { Fzf } from "fzf"
 
 import { highlightFzfMatch } from "@/utils/highlight"
@@ -7,6 +7,7 @@ import { useExtensionState } from "@/context/ExtensionStateContext"
 import { getTaskDisplayTitle } from "./types"
 
 type SortOption = "newest" | "oldest" | "mostExpensive" | "mostTokens" | "mostRelevant"
+type WorkspaceScopePreference = "auto" | "all" | "current"
 
 export interface UseTaskSearchOptions {
 	defaultShowAllWorkspaces?: boolean
@@ -18,7 +19,18 @@ export const useTaskSearch = (options: UseTaskSearchOptions = {}) => {
 	const [searchQuery, setSearchQuery] = useState("")
 	const [sortOption, setSortOption] = useState<SortOption>("newest")
 	const [lastNonRelevantSort, setLastNonRelevantSort] = useState<SortOption | null>("newest")
-	const [showAllWorkspaces, setShowAllWorkspaces] = useState(defaultShowAllWorkspaces)
+	const [workspaceScope, setWorkspaceScope] = useState<WorkspaceScopePreference>(
+		defaultShowAllWorkspaces ? "all" : "auto",
+	)
+
+	const hasActiveWorkspace = Boolean(cwd && cwd.trim())
+	// When outside any project (empty cwd), default to showing all workspaces instead of an empty list.
+	const showAllWorkspaces =
+		workspaceScope === "all" ? true : workspaceScope === "current" ? false : !hasActiveWorkspace
+
+	const setShowAllWorkspaces = useCallback((showAll: boolean) => {
+		setWorkspaceScope(showAll ? "all" : "current")
+	}, [])
 
 	useEffect(() => {
 		if (searchQuery && sortOption !== "mostRelevant" && !lastNonRelevantSort) {
@@ -96,5 +108,6 @@ export const useTaskSearch = (options: UseTaskSearchOptions = {}) => {
 		setLastNonRelevantSort,
 		showAllWorkspaces,
 		setShowAllWorkspaces,
+		hasActiveWorkspace,
 	}
 }

@@ -9,8 +9,12 @@ import {
 	ArrowLeft,
 	ArrowRight,
 	Pencil,
+	PenLine,
+	Search,
+	Tag,
 	Undo2,
 } from "lucide-react"
+import { enabledChatControlClassName } from "./chatControlStyles"
 import prettyBytes from "pretty-bytes"
 
 import type { ClineMessage } from "@roo-code/types"
@@ -49,6 +53,8 @@ export interface TaskHeaderProps {
 	contextTokens: number
 	buttonsDisabled: boolean
 	handleCondenseContext: (taskId: string) => void
+	isChatSearchOpen?: boolean
+	onToggleChatSearch?: () => void
 }
 
 const TaskHeader = ({
@@ -65,6 +71,8 @@ const TaskHeader = ({
 	contextTokens,
 	buttonsDisabled,
 	handleCondenseContext,
+	isChatSearchOpen = false,
+	onToggleChatSearch,
 }: TaskHeaderProps) => {
 	const { t } = useAppTranslation()
 	const { apiConfiguration, currentTaskItem, timeFormat, dateFormat } = useExtensionState()
@@ -205,7 +213,29 @@ const TaskHeader = ({
 					setIsTaskExpanded(!isTaskExpanded)
 				}}>
 				<div className="flex justify-between items-center gap-0">
-					<div className="flex items-center select-none grow min-w-0">
+					<div className="flex items-center select-none grow min-w-0 gap-1.5">
+						{onToggleChatSearch && (
+							<StandardTooltip content={t("chat:task.searchInChat", { defaultValue: "Search in chat" })}>
+								<button
+									type="button"
+									data-testid="chat-search-toggle"
+									aria-label={t("chat:task.searchInChat", { defaultValue: "Search in chat" })}
+									aria-pressed={isChatSearchOpen}
+									onClick={(e) => {
+										e.stopPropagation()
+										onToggleChatSearch()
+									}}
+									className={cn(
+										"shrink-0 inline-flex items-center justify-center size-5 rounded-md border-0 transition-opacity cursor-pointer",
+										enabledChatControlClassName,
+										isChatSearchOpen
+											? "opacity-100 bg-vscode-toolbar-hoverBackground text-vscode-foreground"
+											: "opacity-55 group-hover:opacity-85 bg-transparent text-vscode-descriptionForeground hover:text-vscode-foreground",
+									)}>
+									<Search className="size-3.5" />
+								</button>
+							</StandardTooltip>
+						)}
 						<div className="grow min-w-0">
 							{isTaskExpanded &&
 								(isRenaming && currentTaskItem ? (
@@ -217,19 +247,79 @@ const TaskHeader = ({
 								) : (
 									<span className="font-bold">{customTitle || t("chat:task.title")}</span>
 								))}
-							{!isTaskExpanded && (
-								<div className="flex items-center gap-2 whitespace-nowrap overflow-hidden text-ellipsis">
-									{customTitle ? (
-										<span className="overflow-hidden text-ellipsis">{customTitle}</span>
-									) : (
-										<Mention text={task.text} />
-									)}
-								</div>
-							)}
+							{!isTaskExpanded &&
+								(isRenaming && currentTaskItem ? (
+									<div
+										onClick={(e) => e.stopPropagation()}
+										className="flex items-center gap-1.5 min-w-0 mr-1">
+										<span className="inline-flex items-center gap-1 shrink-0 text-[11px] font-medium text-vscode-descriptionForeground">
+											<Tag className="size-3 shrink-0" />
+											<span className="hidden min-[340px]:inline">
+												{t("chat:task.titleLabel", { defaultValue: "Title" })}:
+											</span>
+										</span>
+										<TaskTitleEditor
+											item={currentTaskItem}
+											onDone={() => setIsRenaming(false)}
+											singleLine
+										/>
+									</div>
+								) : (
+									<div
+										className="group/title flex items-center gap-1.5 min-w-0"
+										onDoubleClick={(e) => {
+											if (currentTaskItem) {
+												e.stopPropagation()
+												setIsRenaming(true)
+											}
+										}}>
+										<div
+											className={cn(
+												"min-w-0 whitespace-nowrap overflow-hidden text-ellipsis group-hover/title:underline decoration-dotted underline-offset-4",
+												customTitle
+													? "font-medium text-vscode-foreground"
+													: "flex items-center gap-2",
+											)}>
+											{customTitle ? (
+												<span className="overflow-hidden text-ellipsis">{customTitle}</span>
+											) : (
+												<Mention text={task.text} />
+											)}
+										</div>
+										{currentTaskItem && (
+											<StandardTooltip
+												content={t("chat:task.renameChat", { defaultValue: "Rename chat" })}>
+												<button
+													type="button"
+													data-testid="header-rename-title-button"
+													aria-label={t("chat:task.renameChat", {
+														defaultValue: "Rename chat",
+													})}
+													onClick={(e) => {
+														e.stopPropagation()
+														setIsRenaming(true)
+													}}
+													className={cn(
+														"shrink-0 inline-flex items-center gap-1 h-5 px-1.5 rounded-md border-0 bg-transparent cursor-pointer transition-opacity text-[11px] text-vscode-descriptionForeground hover:text-vscode-foreground",
+														enabledChatControlClassName,
+														"opacity-0 group-hover/title:opacity-100 focus-visible:opacity-100",
+													)}>
+													<PenLine className="size-3 shrink-0" />
+													<span className="hidden min-[380px]:inline">
+														{t("chat:task.titleLabel", { defaultValue: "Title" })}
+													</span>
+												</button>
+											</StandardTooltip>
+										)}
+									</div>
+								))}
 						</div>
 						<div className="flex items-center gap-0.5 shrink-0 ml-2" onClick={(e) => e.stopPropagation()}>
-							{!buttonsDisabled && !isEditingPrompt && (
-								<>
+							{!buttonsDisabled && !isEditingPrompt && !isRenaming && (
+								<div className="flex items-center gap-0.5 rounded-md px-1 py-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity bg-vscode-foreground/[0.04]">
+									<span className="hidden min-[400px]:inline text-[10px] text-vscode-descriptionForeground/75 px-1 select-none">
+										{t("chat:task.promptLabel", { defaultValue: "Prompt" })}
+									</span>
 									<StandardTooltip
 										content={t("chat:editMessage.title", { defaultValue: "Edit prompt" })}>
 										<button
@@ -237,7 +327,7 @@ const TaskHeader = ({
 											data-testid="task-edit-prompt-button"
 											aria-label={t("chat:editMessage.title", { defaultValue: "Edit prompt" })}
 											onClick={startEditingPrompt}
-											className="shrink-0 min-h-[20px] min-w-[20px] p-[2px] cursor-pointer opacity-0 group-hover:opacity-85 hover:!opacity-100 bg-transparent border-none rounded-md">
+											className="shrink-0 min-h-[20px] min-w-[20px] p-[2px] cursor-pointer opacity-80 hover:opacity-100 bg-transparent border-none rounded-md">
 											<Pencil size={13} />
 										</button>
 									</StandardTooltip>
@@ -247,11 +337,11 @@ const TaskHeader = ({
 											data-testid="task-revert-prompt-button"
 											aria-label={t("common:confirmation.revertToMessage")}
 											onClick={() => setConfirmRevertOpen(true)}
-											className="shrink-0 min-h-[20px] min-w-[20px] p-[2px] cursor-pointer opacity-0 group-hover:opacity-85 hover:!opacity-100 bg-transparent border-none rounded-md">
+											className="shrink-0 min-h-[20px] min-w-[20px] p-[2px] cursor-pointer opacity-80 hover:opacity-100 bg-transparent border-none rounded-md">
 											<Undo2 size={13} />
 										</button>
 									</StandardTooltip>
-								</>
+								</div>
 							)}
 							<StandardTooltip content={isTaskExpanded ? t("chat:task.collapse") : t("chat:task.expand")}>
 								<button

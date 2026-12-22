@@ -15,7 +15,15 @@
 		"openApiHistory": "API 기록 열기",
 		"openUiHistory": "UI 기록 열기",
 		"backToParentTask": "상위 작업",
-		"waitingOnSubtask": "하위 작업 대기 중"
+		"waitingOnSubtask": "하위 작업 대기 중",
+		"searchInChat": "채팅에서 검색",
+		"searchPlaceholder": "현재 채팅에서 검색...",
+		"previousMatch": "이전 일치",
+		"nextMatch": "다음 일치",
+		"closeSearch": "검색 닫기",
+		"renameChat": "채팅 이름 변경",
+		"titleLabel": "제목",
+		"promptLabel": "프롬프트"
 	},
 	"unpin": "고정 해제하기",
 	"pin": "고정하기",

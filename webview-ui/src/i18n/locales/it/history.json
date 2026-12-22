@@ -57,5 +57,12 @@
 	"expandSubtasks": "Espandi sottoattività",
 	"collapseSubtasks": "Comprimi sottoattività",
 	"delegatedTag": "In attesa di sottoattività",
-	"interruptedTag": "Interrotta"
+	"interruptedTag": "Interrotta",
+	"noWorkspace": "Nessun progetto",
+	"groupByProject": "Raggruppa per progetto",
+	"noSearchResults": "Nessuna conversazione corrispondente",
+	"noTasksInWorkspace": "Nessuna conversazione in questa area di lavoro",
+	"showAllConversations": "Mostra tutte le aree",
+	"recentSection": "Recenti",
+	"earlierSection": "Precedenti"
 }

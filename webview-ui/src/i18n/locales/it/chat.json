@@ -15,7 +15,15 @@
 		"openApiHistory": "Apri cronologia API",
 		"openUiHistory": "Apri cronologia UI",
 		"backToParentTask": "Attività principale",
-		"waitingOnSubtask": "In attesa di sottoattività"
+		"waitingOnSubtask": "In attesa di sottoattività",
+		"searchInChat": "Cerca nella chat",
+		"searchPlaceholder": "Cerca nella chat corrente...",
+		"previousMatch": "Risultato precedente",
+		"nextMatch": "Risultato successivo",
+		"closeSearch": "Chiudi ricerca",
+		"renameChat": "Rinomina chat",
+		"titleLabel": "Titolo",
+		"promptLabel": "Prompt"
 	},
 	"unpin": "Rilascia",
 	"pin": "Fissa",

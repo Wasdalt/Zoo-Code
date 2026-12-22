@@ -53,5 +53,12 @@
 	"expandSubtasks": "Subtaken uitvouwen",
 	"collapseSubtasks": "Subtaken samenvouwen",
 	"delegatedTag": "Wacht op subtaak",
-	"interruptedTag": "Onderbroken"
+	"interruptedTag": "Onderbroken",
+	"noWorkspace": "Geen project",
+	"groupByProject": "Groeperen op project",
+	"noSearchResults": "Geen overeenkomende gesprekken",
+	"noTasksInWorkspace": "Geen gesprekken in deze werkruimte",
+	"showAllConversations": "Alle werkruimten tonen",
+	"recentSection": "Recent",
+	"earlierSection": "Eerder"
 }

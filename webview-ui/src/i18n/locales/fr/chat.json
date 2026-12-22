@@ -15,7 +15,15 @@
 		"openApiHistory": "Ouvrir l'historique de l'API",
 		"openUiHistory": "Ouvrir l'historique de l'UI",
 		"backToParentTask": "Tâche parente",
-		"waitingOnSubtask": "En attente de sous-tâche"
+		"waitingOnSubtask": "En attente de sous-tâche",
+		"searchInChat": "Rechercher dans le chat",
+		"searchPlaceholder": "Rechercher dans le chat actuel...",
+		"previousMatch": "Résultat précédent",
+		"nextMatch": "Résultat suivant",
+		"closeSearch": "Fermer la recherche",
+		"renameChat": "Renommer le chat",
+		"titleLabel": "Titre",
+		"promptLabel": "Prompt"
 	},
 	"unpin": "Désépingler",
 	"pin": "Épingler",

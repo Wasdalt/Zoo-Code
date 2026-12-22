@@ -15,7 +15,15 @@
 		"openApiHistory": "API-geschiedenis openen",
 		"openUiHistory": "UI-geschiedenis openen",
 		"backToParentTask": "Bovenliggende taak",
-		"waitingOnSubtask": "Wacht op subtaak"
+		"waitingOnSubtask": "Wacht op subtaak",
+		"searchInChat": "Zoeken in chat",
+		"searchPlaceholder": "Zoeken in huidige chat...",
+		"previousMatch": "Vorige overeenkomst",
+		"nextMatch": "Volgende overeenkomst",
+		"closeSearch": "Zoeken sluiten",
+		"renameChat": "Chat hernoemen",
+		"titleLabel": "Titel",
+		"promptLabel": "Prompt"
 	},
 	"unpin": "Losmaken",
 	"pin": "Vastmaken",

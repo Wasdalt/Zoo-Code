@@ -15,7 +15,15 @@
 		"openApiHistory": "API履歴を開く",
 		"openUiHistory": "UI履歴を開く",
 		"backToParentTask": "親タスク",
-		"waitingOnSubtask": "サブタスク待ち"
+		"waitingOnSubtask": "サブタスク待ち",
+		"searchInChat": "チャット内を検索",
+		"searchPlaceholder": "現在のチャットを検索...",
+		"previousMatch": "前の一致",
+		"nextMatch": "次の一致",
+		"closeSearch": "検索を閉じる",
+		"renameChat": "チャット名を変更",
+		"titleLabel": "タイトル",
+		"promptLabel": "プロンプト"
 	},
 	"unpin": "ピン留めを解除",
 	"pin": "ピン留め",

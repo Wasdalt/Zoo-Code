@@ -49,5 +49,12 @@
 	"expandSubtasks": "부분작업 확장",
 	"collapseSubtasks": "부분작업 축소",
 	"delegatedTag": "하위 작업 대기 중",
-	"interruptedTag": "중단됨"
+	"interruptedTag": "중단됨",
+	"noWorkspace": "프로젝트 없음",
+	"groupByProject": "프로젝트별로 그룹화",
+	"noSearchResults": "일치하는 대화가 없습니다",
+	"noTasksInWorkspace": "이 작업 영역에 대화가 없습니다",
+	"showAllConversations": "모든 작업 영역 표시",
+	"recentSection": "최근",
+	"earlierSection": "이전"
 }

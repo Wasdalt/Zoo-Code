@@ -49,5 +49,12 @@
 	"expandSubtasks": "サブタスクを展開",
 	"collapseSubtasks": "サブタスクを折りたたむ",
 	"delegatedTag": "サブタスク待ち",
-	"interruptedTag": "中断"
+	"interruptedTag": "中断",
+	"noWorkspace": "プロジェクトなし",
+	"groupByProject": "プロジェクト別にグループ化",
+	"noSearchResults": "一致する会話がありません",
+	"noTasksInWorkspace": "このワークスペースに会話はありません",
+	"showAllConversations": "すべてのワークスペースを表示",
+	"recentSection": "最近",
+	"earlierSection": "以前"
 }

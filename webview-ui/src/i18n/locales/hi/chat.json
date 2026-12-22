@@ -15,7 +15,15 @@
 		"openApiHistory": "API इतिहास खोलें",
 		"openUiHistory": "UI इतिहास खोलें",
 		"backToParentTask": "मूल कार्य",
-		"waitingOnSubtask": "उपकार्य की प्रतीक्षा"
+		"waitingOnSubtask": "उपकार्य की प्रतीक्षा",
+		"searchInChat": "चैट में खोजें",
+		"searchPlaceholder": "वर्तमान चैट में खोजें...",
+		"previousMatch": "पिछला मिलान",
+		"nextMatch": "अगला मिलान",
+		"closeSearch": "खोज बंद करें",
+		"renameChat": "चैट का नाम बदलें",
+		"titleLabel": "शीर्षक",
+		"promptLabel": "प्रॉम्प्ट"
 	},
 	"unpin": "पिन करें",
 	"pin": "अवपिन करें",

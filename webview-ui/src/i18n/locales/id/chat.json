@@ -15,7 +15,15 @@
 		"openApiHistory": "Buka Riwayat API",
 		"openUiHistory": "Buka Riwayat UI",
 		"backToParentTask": "Tugas Induk",
-		"waitingOnSubtask": "Menunggu subtugas"
+		"waitingOnSubtask": "Menunggu subtugas",
+		"searchInChat": "Cari di obrolan",
+		"searchPlaceholder": "Cari di obrolan saat ini...",
+		"previousMatch": "Hasil sebelumnya",
+		"nextMatch": "Hasil berikutnya",
+		"closeSearch": "Tutup pencarian",
+		"renameChat": "Ubah nama obrolan",
+		"titleLabel": "Judul",
+		"promptLabel": "Prompt"
 	},
 	"history": {
 		"title": "Riwayat"

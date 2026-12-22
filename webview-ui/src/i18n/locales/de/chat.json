@@ -15,7 +15,15 @@
 		"openApiHistory": "API-Verlauf öffnen",
 		"openUiHistory": "UI-Verlauf öffnen",
 		"backToParentTask": "Übergeordnete Aufgabe",
-		"waitingOnSubtask": "Wartet auf Unteraufgabe"
+		"waitingOnSubtask": "Wartet auf Unteraufgabe",
+		"searchInChat": "Im Chat suchen",
+		"searchPlaceholder": "Im aktuellen Chat suchen...",
+		"previousMatch": "Vorheriger Treffer",
+		"nextMatch": "Nächster Treffer",
+		"closeSearch": "Suche schließen",
+		"renameChat": "Chat umbenennen",
+		"titleLabel": "Titel",
+		"promptLabel": "Prompt"
 	},
 	"unpin": "Lösen von oben",
 	"pin": "Anheften",

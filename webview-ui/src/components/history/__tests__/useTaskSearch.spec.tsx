@@ -376,4 +376,17 @@ describe("useTaskSearch", () => {
 		// When not searching, it should fall back to newest
 		expect(result.current.sortOption).toBe("mostRelevant")
 	})
+
+	it("defaults to showing all workspaces when cwd is empty (outside any project)", () => {
+		mockUseExtensionState.mockReturnValue({
+			taskHistory: mockTaskHistory,
+			cwd: "",
+		} as any)
+
+		const { result } = renderHook(() => useTaskSearch())
+
+		expect(result.current.showAllWorkspaces).toBe(true)
+		expect(result.current.hasActiveWorkspace).toBe(false)
+		expect(result.current.tasks).toHaveLength(3)
+	})
 })

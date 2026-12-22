@@ -36,8 +36,8 @@ const TaskItemFooter: React.FC<TaskItemFooterProps> = ({
 	const showRelativeTimes = ext?.showRelativeTimes ?? true
 
 	return (
-		<div className="text-xs text-vscode-descriptionForeground flex justify-between items-center">
-			<div className="flex gap-1 items-center text-vscode-descriptionForeground/60">
+		<div className="text-[11px] text-vscode-descriptionForeground flex justify-between items-center mt-0.5 min-h-[20px]">
+			<div className="flex gap-1 items-center text-vscode-descriptionForeground/70 min-w-0 truncate">
 				{/* Subtask tag */}
 				{isSubtask && (
 					<>

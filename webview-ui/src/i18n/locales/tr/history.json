@@ -53,5 +53,12 @@
 	"expandSubtasks": "Alt görevleri genişlet",
 	"collapseSubtasks": "Alt görevleri daralt",
 	"delegatedTag": "Alt görev bekleniyor",
-	"interruptedTag": "Kesintiye uğradı"
+	"interruptedTag": "Kesintiye uğradı",
+	"noWorkspace": "Proje yok",
+	"groupByProject": "Projeye göre grupla",
+	"noSearchResults": "Eşleşen sohbet yok",
+	"noTasksInWorkspace": "Bu çalışma alanında sohbet yok",
+	"showAllConversations": "Tüm çalışma alanlarını göster",
+	"recentSection": "Son",
+	"earlierSection": "Önceki"
 }

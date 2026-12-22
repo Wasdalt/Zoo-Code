@@ -15,7 +15,15 @@
 		"openApiHistory": "API Geçmişini Aç",
 		"openUiHistory": "UI Geçmişini Aç",
 		"backToParentTask": "Üst görev",
-		"waitingOnSubtask": "Alt görev bekleniyor"
+		"waitingOnSubtask": "Alt görev bekleniyor",
+		"searchInChat": "Sohbette ara",
+		"searchPlaceholder": "Mevcut sohbette ara...",
+		"previousMatch": "Önceki eşleşme",
+		"nextMatch": "Sonraki eşleşme",
+		"closeSearch": "Aramayı kapat",
+		"renameChat": "Sohbeti yeniden adlandır",
+		"titleLabel": "Başlık",
+		"promptLabel": "İstem"
 	},
 	"unpin": "Sabitlemeyi iptal et",
 	"pin": "Sabitle",

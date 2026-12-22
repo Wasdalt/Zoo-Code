@@ -1,9 +1,10 @@
-import { memo } from "react"
+import { memo, useContext } from "react"
 import { ArrowRight } from "lucide-react"
 import { vscode } from "@/utils/vscode"
 import { cn } from "@/lib/utils"
+import { ExtensionStateContext } from "@/context/ExtensionStateContext"
 import type { SubtaskTreeNode } from "./types"
-import { countAllSubtasks, getTaskDisplayTitle } from "./types"
+import { countAllSubtasks, getTaskDisplayTitle, isRecentlyUsedTask } from "./types"
 import { StandardTooltip } from "../ui"
 import SubtaskCollapsibleRow from "./SubtaskCollapsibleRow"
 import { TaskStatusBadge } from "./TaskStatusBadge"
@@ -27,6 +28,9 @@ interface SubtaskRowProps {
 const SubtaskRow = ({ node, depth, onToggleExpand, className }: SubtaskRowProps) => {
 	const { item, children, isExpanded } = node
 	const hasChildren = children.length > 0
+	const ext = useContext(ExtensionStateContext)
+	const isCurrentSubtask = Boolean(ext?.currentTaskItem?.id && ext.currentTaskItem.id === item.id)
+	const isRecentSubtask = !isCurrentSubtask && isRecentlyUsedTask(item.ts)
 
 	const handleClick = () => {
 		vscode.postMessage({ type: "showTaskWithId", text: item.id })
@@ -37,8 +41,13 @@ const SubtaskRow = ({ node, depth, onToggleExpand, className }: SubtaskRowProps)
 			{/* Task row with depth indentation */}
 			<div
 				className={cn(
-					"group flex items-center justify-between gap-2 pr-4 py-1 cursor-pointer",
-					"text-vscode-foreground/60 hover:text-vscode-foreground transition-colors",
+					"group flex items-center justify-between gap-2 pr-4 py-1 cursor-pointer rounded-md transition-colors",
+					"hover:text-vscode-foreground hover:bg-vscode-list-hoverBackground/60",
+					isCurrentSubtask
+						? "bg-vscode-list-activeSelectionBackground/40 text-vscode-foreground font-medium border-l-2 border-vscode-focusBorder"
+						: isRecentSubtask
+							? "text-vscode-foreground/90 font-medium"
+							: "text-vscode-foreground/60",
 				)}
 				style={{ paddingLeft: `${depth * 16}px` }}
 				onClick={handleClick}
@@ -50,9 +59,20 @@ const SubtaskRow = ({ node, depth, onToggleExpand, className }: SubtaskRowProps)
 						handleClick()
 					}
 				}}>
-				<StandardTooltip content={item.task} delay={600}>
-					<span className="text-sm line-clamp-1">{getTaskDisplayTitle(item)}</span>
-				</StandardTooltip>
+				<div className="flex items-center gap-1.5 min-w-0">
+					{(isCurrentSubtask || isRecentSubtask) && (
+						<span
+							aria-hidden="true"
+							className={cn(
+								"size-1.5 rounded-full shrink-0",
+								isCurrentSubtask ? "bg-vscode-focusBorder" : "bg-vscode-textLink-foreground/80",
+							)}
+						/>
+					)}
+					<StandardTooltip content={item.task} delay={600}>
+						<span className="text-sm line-clamp-1">{getTaskDisplayTitle(item)}</span>
+					</StandardTooltip>
+				</div>
 				{(item.status === "delegated" || item.status === "interrupted") && (
 					<TaskStatusBadge status={item.status} className="text-xs shrink-0" />
 				)}

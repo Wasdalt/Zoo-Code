@@ -64,5 +64,12 @@
 	"expandSubtasks": "Expandir subtasques",
 	"collapseSubtasks": "Contreure subtasques",
 	"delegatedTag": "Esperant subtasca",
-	"interruptedTag": "Interrompuda"
+	"interruptedTag": "Interrompuda",
+	"noWorkspace": "Sense projecte",
+	"groupByProject": "Agrupa per projecte",
+	"noSearchResults": "No hi ha converses coincidents",
+	"noTasksInWorkspace": "No hi ha converses en aquest espai de treball",
+	"showAllConversations": "Mostra tots els espais",
+	"recentSection": "Recents",
+	"earlierSection": "Anteriors"
 }

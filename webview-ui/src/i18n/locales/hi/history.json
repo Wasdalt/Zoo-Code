@@ -53,5 +53,12 @@
 	"expandSubtasks": "उप-कार्य विस्तारित करें",
 	"collapseSubtasks": "उप-कार्य संपीड़ित करें",
 	"delegatedTag": "उपकार्य की प्रतीक्षा",
-	"interruptedTag": "बाधित"
+	"interruptedTag": "बाधित",
+	"noWorkspace": "कोई प्रोजेक्ट नहीं",
+	"groupByProject": "प्रोजेक्ट के अनुसार समूहित करें",
+	"noSearchResults": "कोई मेल खाने वाली बातचीत नहीं",
+	"noTasksInWorkspace": "इस कार्यक्षेत्र में कोई बातचीत नहीं",
+	"showAllConversations": "सभी कार्यक्षेत्र दिखाएं",
+	"recentSection": "हाल का",
+	"earlierSection": "पहले"
 }

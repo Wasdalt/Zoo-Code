@@ -61,5 +61,12 @@
 	"expandSubtasks": "Rozwiń podzadania",
 	"collapseSubtasks": "Zwiń podzadania",
 	"delegatedTag": "Oczekuje na podzadanie",
-	"interruptedTag": "Przerwane"
+	"interruptedTag": "Przerwane",
+	"noWorkspace": "Brak projektu",
+	"groupByProject": "Grupuj według projektu",
+	"noSearchResults": "Brak pasujących rozmów",
+	"noTasksInWorkspace": "Brak rozmów w tym obszarze roboczym",
+	"showAllConversations": "Pokaż wszystkie obszary",
+	"recentSection": "Ostatnie",
+	"earlierSection": "Wcześniejsze"
 }

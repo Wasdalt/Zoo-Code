@@ -15,7 +15,15 @@
 		"openApiHistory": "開啟 API 歷史紀錄",
 		"openUiHistory": "開啟 UI 歷史紀錄",
 		"backToParentTask": "上層工作",
-		"waitingOnSubtask": "等待子任務"
+		"waitingOnSubtask": "等待子任務",
+		"searchInChat": "在目前對話中搜尋",
+		"searchPlaceholder": "在目前對話中搜尋...",
+		"previousMatch": "上一個符合項目",
+		"nextMatch": "下一個符合項目",
+		"closeSearch": "關閉搜尋",
+		"renameChat": "重新命名對話",
+		"titleLabel": "標題",
+		"promptLabel": "提示詞"
 	},
 	"unpin": "取消釘選",
 	"pin": "釘選",

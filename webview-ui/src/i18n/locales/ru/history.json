@@ -61,5 +61,12 @@
 	"expandSubtasks": "Развернуть подзадачи",
 	"collapseSubtasks": "Свернуть подзадачи",
 	"delegatedTag": "Ожидание подзадачи",
-	"interruptedTag": "Прервано"
+	"interruptedTag": "Прервано",
+	"noWorkspace": "Без проекта",
+	"groupByProject": "Группировать по проектам",
+	"noSearchResults": "Подходящих бесед не найдено",
+	"noTasksInWorkspace": "В этой рабочей области пока нет бесед",
+	"showAllConversations": "Показать все области",
+	"recentSection": "Недавние",
+	"earlierSection": "Ранее"
 }
