@@ -10,6 +10,15 @@ import {
 	validatePressKey,
 } from "../BrowserSession"
 
+describe("sanitizeBrowserLogUrl fallback", () => {
+	it("strips credentials even when the URL cannot be parsed", () => {
+		expect(sanitizeBrowserLogUrl("https://user:secret@bad host/v1?token=abc#frag")).toBe(
+			"https://bad host/v1",
+		)
+		expect(sanitizeBrowserLogUrl("http://user:secret@[::1]:8080/path")).toBe("http://[::1]:8080/path")
+	})
+})
+
 describe("BrowserSession helpers", () => {
 	beforeEach(() => {
 		vi.restoreAllMocks()

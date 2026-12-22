@@ -41,6 +41,33 @@ export function validateToolUse(
 		)
 	}
 
+	// Guard against the common model mistake of passing a whole JSON object
+	// as the file path (e.g. path='{"path":"src/a.ts","mode":"text"}'). Tools
+	// would otherwise fail later with a confusing ENOENT on a nonsense path;
+	// throwing here surfaces a clear argument error the model can fix and retry.
+	const PATH_PARAM_TOOLS: Record<string, string[]> = {
+		write_to_file: ["path"],
+		apply_diff: ["path"],
+		edit: ["file_path"],
+		edit_file: ["file_path"],
+		search_replace: ["file_path"],
+		list_files: ["path"],
+		search_files: ["path"],
+	}
+	const pathParams = PATH_PARAM_TOOLS[toolName]
+	if (pathParams && toolParams) {
+		for (const paramName of pathParams) {
+			const value = toolParams[paramName]
+			if (typeof value === "string" && value.trim().startsWith("{")) {
+				throw new Error(
+					`Invalid "${paramName}" for ${toolName}: "${paramName}" must be a plain file path string, ` +
+						`not a JSON object (got: ${value.trim().slice(0, 120)}). ` +
+						`Pass the path as "${paramName}" and other options (content/diff/old_string/new_string/mode/limit) as separate parameters, then retry.`,
+				)
+			}
+		}
+	}
+
 	// Then check if the tool is allowed for the current mode
 	if (
 		!isToolAllowedForMode(

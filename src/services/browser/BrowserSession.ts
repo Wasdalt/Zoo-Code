@@ -29,7 +29,10 @@ export function sanitizeBrowserLogUrl(rawUrl: string): string {
 		parsed.hash = ""
 		return parsed.toString()
 	} catch {
-		return rawUrl.split("?")[0]?.split("#")[0] || rawUrl
+		// Not a parseable URL: strip query/fragment and any authority credentials
+		// so a user:pass@ pair never reaches logs.
+		const withoutQuery = rawUrl.split("?")[0]?.split("#")[0] || rawUrl
+		return withoutQuery.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@]*@/i, "$1")
 	}
 }
 

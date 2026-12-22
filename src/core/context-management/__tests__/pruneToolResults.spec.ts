@@ -121,4 +121,20 @@ describe("pruneOldToolResults", () => {
 			expect(after.match(/characters pruned from older tool output/g)?.length).toBeLessThanOrEqual(1)
 		}
 	})
+
+	it("keeps already-pruned prefix blocks byte-identical across consecutive turns inside a bucket", () => {
+		const total = PRUNE_TOTAL_OLD_TOOL_RESULT_CHARS
+		const makeTurn = (count: number) =>
+			Array.from({ length: count + PRUNE_KEEP_RECENT_TOOL_RESULTS }, (_, i) =>
+				toolResultMessage(`call_${i}`, `${i}:` + "a".repeat(4500), i),
+			)
+
+		const turn25 = pruneOldToolResults(makeTurn(25), { totalBudgetChars: total })
+		const turn26 = pruneOldToolResults(makeTurn(26), { totalBudgetChars: total })
+		for (let i = 0; i < 25; i++) {
+			const a = (turn25[i].content as Array<{ content: string }>)[0].content
+			const b = (turn26[i].content as Array<{ content: string }>)[0].content
+			expect(b).toBe(a)
+		}
+	})
 })

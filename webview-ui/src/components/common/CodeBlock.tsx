@@ -225,6 +225,7 @@ const CodeBlock = memo(
 		const { showCopyFeedback, copyWithFeedback } = useCopyToClipboard()
 		const { t } = useAppTranslation()
 		const isMountedRef = useRef(true)
+		const hasHighlightedOnceRef = useRef(false)
 
 		const plainFallback = useMemo(
 			() => (
@@ -327,16 +328,40 @@ const CodeBlock = memo(
 				}
 			}
 
-			highlight().catch((e) => {
-				console.error("[CodeBlock] Syntax highlighting error:", e, "\nStack trace:", e.stack)
+			const cached = getCachedHighlight(cacheKey)
+			if (cached !== undefined) {
+				hasHighlightedOnceRef.current = true
 				if (isMountedRef.current) {
-					setHighlightedCode(fallback)
+					setHighlightedCode(cached)
 				}
-			})
+				return () => {
+					isMountedRef.current = false
+				}
+			}
 
-			// Cleanup function - manage mounted state
+			let debounceTimer: ReturnType<typeof setTimeout> | undefined
+			const runHighlight = () => {
+				highlight().catch((e) => {
+					console.error("[CodeBlock] Syntax highlighting error:", e, "\nStack trace:", e.stack)
+					if (isMountedRef.current) {
+						setHighlightedCode(fallback)
+					}
+				})
+			}
+
+			if (!hasHighlightedOnceRef.current) {
+				hasHighlightedOnceRef.current = true
+				runHighlight()
+			} else {
+				debounceTimer = setTimeout(runHighlight, 90)
+			}
+
+			// Cleanup function - manage mounted state and cancel pending streaming re-highlight
 			return () => {
 				isMountedRef.current = false
+				if (debounceTimer !== undefined) {
+					clearTimeout(debounceTimer)
+				}
 			}
 		}, [source, currentLanguage, collapsedHeight, codeTheme, cacheKey])
 

@@ -28,7 +28,12 @@ export function getToolUseGuidelinesSection(policy: EffectiveToolPolicy): string
 		)
 	}
 	if (policy.tools.has("run_subagents")) {
-		efficiencyBullets.push("handle straightforward 1-2 file reads or edits directly instead of spawning subagents")
+		efficiencyBullets.push(
+			"use `run_subagents` for genuinely independent tracks (e.g. researching several subsystems, or implementing disjoint modules), not just by file count — a single large file with several independent sections also qualifies; do whole-task work directly only when it is one tightly-coupled edit or a quick 1-2 file lookup",
+		)
+	}
+	if (policy.tools.has("get_diagnostics")) {
+		efficiencyBullets.push("after editing, run `get_diagnostics` before re-reading files")
 	}
 	const step4 =
 		efficiencyBullets.length > 0 ? `\n4. Keep execution focused and fast: ${efficiencyBullets.join("; ")}.` : ""

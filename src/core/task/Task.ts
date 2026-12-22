@@ -69,11 +69,7 @@ import { disposeApiHandler } from "../../api/dispose-api-handler"
 import { ApiStream, GroundingSource } from "../../api/transform/stream"
 import { maybeRemoveImageBlocks } from "../../api/transform/image-cleaning"
 import { resolveAdaptiveReasoningEffort } from "../../api/transform/auto-reasoning"
-import {
-	classifyModelTier,
-	isModelRoutingEnabled,
-	resolveRoutedModelConfig,
-} from "../../api/transform/model-routing"
+import { classifyModelTier, isModelRoutingEnabled, resolveRoutedModelConfig } from "../../api/transform/model-routing"
 import { OutputTokenLimitError } from "../../api/providers/utils/output-token-limit-error"
 
 // shared
@@ -4598,8 +4594,10 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				apiProtocol,
 			} satisfies ClineApiReqInfo)
 
-			await this.saveClineMessages()
-			await this.providerRef.deref()?.postStateToWebviewWithoutTaskHistory()
+			// `say("api_req_started")` already added and persisted this message; only push the
+			// lightweight `messageUpdated` delta before starting the stream instead of re-writing
+			// the entire `ui_messages.json` and re-sending full state over IPC.
+			await this.updateClineMessage(this.clineMessages[lastApiReqIndex])
 
 			try {
 				let cacheWriteTokens = 0
@@ -5511,7 +5509,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				}
 
 				await this.saveClineMessages()
-				await this.providerRef.deref()?.postStateToWebviewWithoutTaskHistory()
+				await this.providerRef.deref()?.postStateToWebviewThrottled()
 
 				// No legacy text-stream tool parser state to reset.
 
@@ -5859,6 +5857,9 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 
 	/** Set when execute_command persists a truncated output artifact in this task. */
 	private commandOutputPersisted = false
+	/** Cached once per task/cwd so background memory captures do not churn systemPrompt mid-task. */
+	private cachedTaskMemoryCwd?: string
+	private cachedTaskMemorySection?: string | null
 
 	public markCommandOutputPersisted(): void {
 		this.commandOutputPersisted = true
@@ -5940,18 +5941,20 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			// the runtime path; prefer the caller's per-request snapshot when threaded.
 			const modelInfo = requestModelInfo ?? (await this.safeEnsureModelFetched())
 
-			const memorySection =
-				requestState?.autoMemoryEnabled !== false && this.globalStoragePath && this.cwd
-					? await (async () => {
-							try {
-								const { ProjectMemoryService } =
-									await import("../../services/memory/ProjectMemoryService")
-								return await ProjectMemoryService.formatPromptSection(this.globalStoragePath, this.cwd)
-							} catch {
-								return undefined
-							}
-						})()
-					: undefined
+			let memorySection: string | undefined
+			if (requestState?.autoMemoryEnabled !== false && this.globalStoragePath && this.cwd) {
+				if (this.cachedTaskMemoryCwd !== this.cwd || this.cachedTaskMemorySection === undefined) {
+					this.cachedTaskMemoryCwd = this.cwd
+					try {
+						const { ProjectMemoryService } = await import("../../services/memory/ProjectMemoryService")
+						this.cachedTaskMemorySection =
+							(await ProjectMemoryService.formatPromptSection(this.globalStoragePath, this.cwd)) ?? null
+					} catch {
+						this.cachedTaskMemorySection = null
+					}
+				}
+				memorySection = this.cachedTaskMemorySection ?? undefined
+			}
 
 			const systemPrompt = await SYSTEM_PROMPT(
 				provider.context,
@@ -6736,9 +6739,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 					// next() from its own abort listener queues that rejection
 					// ahead of this callback, so the provider's error (not the
 					// generic abort reason) wins the race.
-					queueMicrotask(() =>
-						finishReject(abortSignal.reason ?? new Error("This operation was aborted")),
-					)
+					queueMicrotask(() => finishReject(abortSignal.reason ?? new Error("This operation was aborted")))
 				}
 				const timer = setTimeout(() => {
 					closeIterator()

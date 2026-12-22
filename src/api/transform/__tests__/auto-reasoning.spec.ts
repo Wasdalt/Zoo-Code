@@ -218,7 +218,7 @@ describe("resolveAdaptiveReasoningEffort", () => {
 		).toBe("high")
 	})
 
-	it("keeps at least medium (or high when medium is absent) for models whose default effort is high or max", () => {
+	it("scales down to low on simple prompts and clean tool loops even when model default effort is high or max", () => {
 		expect(
 			resolveAdaptiveReasoningEffort({
 				apiConfiguration: {},
@@ -229,19 +229,30 @@ describe("resolveAdaptiveReasoningEffort", () => {
 				mode: "auto",
 				messages: [{ role: "user", content: "hi" }],
 			}),
-		).toBe("high")
+		).toBe("low")
 
+		const cleanLoop: Anthropic.Messages.MessageParam[] = [{ role: "user", content: "Find config files" }]
+		for (let i = 0; i < 10; i++) {
+			cleanLoop.push({
+				role: "assistant",
+				content: [{ type: "tool_use", id: `${i}`, name: "execute_command", input: {} }],
+			})
+			cleanLoop.push({
+				role: "user",
+				content: [{ type: "tool_result", tool_use_id: `${i}`, content: "ok" }],
+			})
+		}
 		expect(
 			resolveAdaptiveReasoningEffort({
 				apiConfiguration: {},
 				modelInfo: {
-					supportsReasoningEffort: ["low", "medium", "high"],
-					reasoningEffort: "max",
+					supportsReasoningEffort: ["disable", "low", "high", "max"],
+					reasoningEffort: "high",
 				},
 				mode: "code",
-				messages: [{ role: "user", content: "hi" }],
+				messages: cleanLoop,
 			}),
-		).toBe("medium")
+		).toBe("low")
 	})
 
 	it("applies adaptive metadata only when reasoning effort is Auto", () => {

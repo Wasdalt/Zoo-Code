@@ -62,6 +62,7 @@ import { loadToolsTool } from "../tools/LoadToolsTool"
 import { generateImageTool } from "../tools/GenerateImageTool"
 import { browserActionTool } from "../tools/BrowserActionTool"
 import { applyDiffTool as applyDiffToolClass } from "../tools/ApplyDiffTool"
+import { TOOL_ALIASES } from "../../shared/tools"
 import { isValidToolName, validateToolUse } from "../tools/validateToolUse"
 import { buildToolRequirements, type RequestPolicySnapshot } from "../prompts/tools/effective-tool-policy"
 import { codebaseSearchTool } from "../tools/CodebaseSearchTool"
@@ -116,9 +117,16 @@ const PARALLEL_READ_ONLY_TOOLS = new Set<string>([
 	"code_navigation",
 	"fetch_url",
 	"web_search",
+	"read_command_output",
+	"read_background_output",
 ])
 
-const PARALLEL_WRITE_TOOLS = new Set<string>(["write_to_file", "apply_diff", "edit", "search_and_replace", "edit_file"])
+/** Canonicalizes a tool name through TOOL_ALIASES (e.g. search_and_replace → edit). */
+function canonicalToolName(name: string): string {
+	return TOOL_ALIASES[name] ?? name
+}
+
+const PARALLEL_WRITE_TOOLS = new Set<string>(["write_to_file", "apply_diff", "edit", "search_replace", "edit_file"])
 
 async function ensureCheckpointForBlock(task: Task, partial: boolean | undefined): Promise<void> {
 	if (partial) {
@@ -140,7 +148,7 @@ function isParallelReadOnlyBlock(cline: Task, block: AssistantMessageContent | u
 		!block.partial &&
 		Boolean(block.id) &&
 		Boolean(block.nativeArgs) &&
-		PARALLEL_READ_ONLY_TOOLS.has(String(block.name))
+		PARALLEL_READ_ONLY_TOOLS.has(canonicalToolName(String(block.name)))
 	)
 }
 
@@ -152,14 +160,15 @@ function getWriteTargetKey(cline: Task, block: AssistantMessageContent | undefin
 		block.partial ||
 		!block.id ||
 		!block.nativeArgs ||
-		!PARALLEL_WRITE_TOOLS.has(String(block.name))
+		!PARALLEL_WRITE_TOOLS.has(canonicalToolName(String(block.name)))
 	) {
 		return undefined
 	}
 	const args = block.nativeArgs as Record<string, unknown>
 	const params = (block.params ?? {}) as Record<string, unknown>
+	const canonical = canonicalToolName(String(block.name))
 	const rawPath =
-		block.name === "write_to_file" || block.name === "apply_diff"
+		canonical === "write_to_file" || canonical === "apply_diff"
 			? (args.path ?? params.path)
 			: (args.file_path ?? params.file_path)
 	if (typeof rawPath !== "string" || !rawPath.trim()) {
@@ -279,6 +288,12 @@ async function executeReadOnlyToolBlock(
 			return true
 		case "code_navigation":
 			await codeNavigationTool.handle(cline, block as ToolUse<"code_navigation">, callbacks)
+			return true
+		case "read_command_output":
+			await readCommandOutputTool.handle(cline, block as ToolUse<"read_command_output">, callbacks)
+			return true
+		case "read_background_output":
+			await readBackgroundOutputTool.handle(cline, block as ToolUse<"read_background_output">, callbacks)
 			return true
 		default:
 			return false

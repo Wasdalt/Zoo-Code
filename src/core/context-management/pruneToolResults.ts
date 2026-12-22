@@ -5,9 +5,20 @@ import type { ApiMessage } from "../task-persistence/apiMessages"
 export const PRUNE_KEEP_RECENT_TOOL_RESULTS = 4
 export const PRUNE_MAX_OLD_TOOL_RESULT_CHARS = 6000
 /** Total size budget for all pruned (older) tool results after the newest `keepRecent` ones. */
-export const PRUNE_TOTAL_OLD_TOOL_RESULT_CHARS = 40_000
+export const PRUNE_TOTAL_OLD_TOOL_RESULT_CHARS = 80_000
 /** Lower bound per old result so a block keeps a readable head/tail snippet. */
 export const PRUNE_MIN_OLD_TOOL_RESULT_CHARS = 400
+
+/**
+ * Rounds old-result count up to coarse step buckets so `perBlockLimit` stays
+ * constant across multi-step tool loops instead of shrinking and rewriting
+ * every earlier `tool_result` (invalidating the LLM prompt KV cache) on each turn.
+ */
+function bucketOldToolCount(count: number): number {
+	if (count <= 8) return count
+	if (count <= 24) return Math.ceil(count / 8) * 8
+	return Math.ceil(count / 16) * 16
+}
 
 const PRUNE_MARKER_RE =
 	/\n\n\[\.\.\. [\d,]+ characters pruned from older tool output; re-read the file or rerun the command if needed \.\.\.\]\n\n/
@@ -107,11 +118,12 @@ export function pruneOldToolResults(
 			}
 		}
 	}
+	const effectiveCount = Math.max(1, bucketOldToolCount(toPrune.size))
 	const perBlockLimit =
 		totalOldChars > totalBudgetChars
 			? Math.min(
 					maxChars,
-					Math.max(PRUNE_MIN_OLD_TOOL_RESULT_CHARS, Math.floor(totalBudgetChars / Math.max(1, toPrune.size))),
+					Math.max(PRUNE_MIN_OLD_TOOL_RESULT_CHARS, Math.floor(totalBudgetChars / effectiveCount)),
 				)
 			: maxChars
 

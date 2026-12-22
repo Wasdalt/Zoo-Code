@@ -39,6 +39,30 @@ interface MarkdownBlockProps {
 	nestedDepth?: number
 }
 
+function remarkNormalizeCodeLanguage() {
+	return (tree: any) => {
+		visit(tree, "code", (node: any) => {
+			if (!node.lang) {
+				node.lang = "text"
+			} else if (node.lang.includes(".")) {
+				node.lang = node.lang.split(".").slice(-1)[0]
+			}
+		})
+	}
+}
+
+const REMARK_PLUGINS: any[] = [
+	// singleTilde: false so a single "~" around text (e.g. "1~3", "~10") is not
+	// rendered as strikethrough; only "~~text~~" is. Matches VS Code's markdown. (#154)
+	[remarkGfm, { singleTilde: false }],
+	remarkMath,
+	remarkGithubAlerts,
+	remarkAgyMarkdown,
+	remarkNormalizeCodeLanguage,
+]
+
+const REHYPE_PLUGINS: any[] = [rehypeKatex as any]
+
 function shouldDefaultPreviewMarkdown(source: string): boolean {
 	const lines = source.trim().split(/\r?\n/)
 	if (lines.length < 3) return false
@@ -278,11 +302,11 @@ const StyledMarkdown = styled.div`
 	}
 
 	tr:nth-child(even) {
-		background-color: var(--vscode-editor-inactiveSelectionBackground);
+		background-color: color-mix(in srgb, var(--vscode-foreground) 4%, var(--vscode-editor-background));
 	}
 
 	tr:hover {
-		background-color: var(--vscode-list-hoverBackground);
+		background-color: color-mix(in srgb, var(--vscode-foreground) 7%, var(--vscode-editor-background));
 	}
 
 	/* GFM task list checkboxes without bullet clutter */
@@ -597,28 +621,7 @@ const MarkdownBlock = memo(({ markdown, nestedDepth = 0 }: MarkdownBlockProps) =
 
 	return (
 		<StyledMarkdown>
-			<ReactMarkdown
-				remarkPlugins={[
-					// singleTilde: false so a single "~" around text (e.g. "1~3", "~10") is not
-					// rendered as strikethrough; only "~~text~~" is. Matches VS Code's markdown. (#154)
-					[remarkGfm, { singleTilde: false }],
-					remarkMath,
-					remarkGithubAlerts,
-					remarkAgyMarkdown,
-					() => {
-						return (tree: any) => {
-							visit(tree, "code", (node: any) => {
-								if (!node.lang) {
-									node.lang = "text"
-								} else if (node.lang.includes(".")) {
-									node.lang = node.lang.split(".").slice(-1)[0]
-								}
-							})
-						}
-					},
-				]}
-				rehypePlugins={[rehypeKatex as any]}
-				components={components}>
+			<ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={components}>
 				{markdown || ""}
 			</ReactMarkdown>
 		</StyledMarkdown>

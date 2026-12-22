@@ -254,6 +254,7 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 	const virtualizerRef = useRef<VirtualizerHandle>(null)
 	const [expandedRows, setExpandedRows] = useState<Record<number, boolean>>({})
 	const [expandedStepGroups, setExpandedStepGroups] = useState<Record<number, boolean>>({})
+	const activeStepGroupTsRef = useRef<Set<number>>(new Set())
 	const prevExpandedRowsRef = useRef<Record<number, boolean>>()
 	const scrollContainerRef = useRef<HTMLDivElement>(null)
 	const scrollViewportRef = useRef<HTMLDivElement>(null)
@@ -1475,15 +1476,21 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 	const isTaskRunning =
 		isStreaming ||
 		(messages.length > 0 && (clineAsk === "command_output" || (sendingDisabled && !isWaitingForUserAction)))
-	const displayItems = useMemo(
-		() =>
-			groupChatSteps(groupedMessages, {
-				isStreaming,
-				hasPendingApproval: hasPendingApprovalPrompt,
-				latestTodos,
-			}),
-		[groupedMessages, isStreaming, hasPendingApprovalPrompt, latestTodos],
-	)
+	const displayItems = useMemo(() => {
+		const items = groupChatSteps(groupedMessages, {
+			isStreaming,
+			hasPendingApproval: hasPendingApprovalPrompt,
+			latestTodos,
+		})
+		const nextActive = new Set<number>()
+		for (const item of items) {
+			if (isStepGroupItem(item) && item.isActive) {
+				nextActive.add(item.ts)
+			}
+		}
+		activeStepGroupTsRef.current = nextActive
+		return items
+	}, [groupedMessages, isStreaming, hasPendingApprovalPrompt, latestTodos])
 
 	// The extension already scopes pending changes, and older entries carry no task id,
 	// so filter only when both sides have one.
@@ -1648,11 +1655,15 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 		[setExpandedRows], // setExpandedRows is stable
 	)
 
-	const toggleStepGroup = useCallback((ts: number, currentExpanded?: boolean) => {
-		setExpandedStepGroups((prev) => ({
-			...prev,
-			[ts]: currentExpanded !== undefined ? !currentExpanded : !prev[ts],
-		}))
+	const toggleStepGroup = useCallback((ts: number) => {
+		const isActive = activeStepGroupTsRef.current.has(ts)
+		setExpandedStepGroups((prev) => {
+			const currentExpanded = isActive ? prev[ts] !== false : Boolean(prev[ts])
+			return {
+				...prev,
+				[ts]: !currentExpanded,
+			}
+		})
 	}, [])
 
 	// Scroll when user toggles certain rows.
@@ -1844,6 +1855,11 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 		],
 	)
 
+	const renderGroupMessage = useCallback(
+		(msg: ClineMessage, _idx: number, isLastInGroup: boolean) => renderChatRow(msg, isLastInGroup, true),
+		[renderChatRow],
+	)
+
 	const itemContent = useCallback(
 		(index: number, item: ChatFeedItem) => {
 			if (isFileChangesFeedItem(item)) {
@@ -1864,8 +1880,9 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 					<StepGroupRow
 						group={item}
 						isExpanded={isStepGroupExpanded}
-						onToggleExpand={(ts) => toggleStepGroup(ts, isStepGroupExpanded)}
-						renderMessage={(msg, _idx, isLastInGroup) => renderChatRow(msg, isLast && isLastInGroup, true)}
+						isLastGroup={isLast}
+						onToggleExpand={toggleStepGroup}
+						renderMessage={renderGroupMessage}
 					/>
 				)
 			}
@@ -1878,6 +1895,7 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 			lastMessageIndex,
 			expandedStepGroups,
 			toggleStepGroup,
+			renderGroupMessage,
 			renderChatRow,
 			messages,
 			currentTaskId,

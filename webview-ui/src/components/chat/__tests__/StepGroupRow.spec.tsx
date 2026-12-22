@@ -177,4 +177,42 @@ describe("StepGroupRow", () => {
 		expect(screen.getByTestId("inner-3000").parentElement).toHaveAttribute("data-step-category", "readingFiles")
 		expect(screen.getByTestId("inner-4000").parentElement).toHaveAttribute("data-step-category", "runningCommand")
 	})
+
+	it("skips re-rendering completed collapsed groups when renderMessage reference changes", () => {
+		const msg = makeMsg({ ts: 1000, say: "reasoning", text: "Done" })
+		const group: StepGroupItem = {
+			kind: "step_group",
+			ts: 1000,
+			endTs: 2000,
+			type: "say",
+			isActive: false,
+			messages: [msg],
+		}
+		const onToggleExpand = vi.fn()
+		const renderSpyA = vi.fn((m: ClineMessage) => <div>{m.text}</div>)
+		const renderSpyB = vi.fn((m: ClineMessage) => <div>{m.text}</div>)
+
+		const { rerender } = render(
+			<StepGroupRow
+				group={group}
+				isExpanded={false}
+				onToggleExpand={onToggleExpand}
+				renderMessage={renderSpyA}
+			/>,
+		)
+		const buttonBefore = screen.getByRole("button")
+
+		// New group wrapper object with identical message refs and a new renderMessage callback
+		rerender(
+			<StepGroupRow
+				group={{ ...group, messages: [msg] }}
+				isExpanded={false}
+				onToggleExpand={onToggleExpand}
+				renderMessage={renderSpyB}
+			/>,
+		)
+		expect(screen.getByRole("button")).toBe(buttonBefore)
+		expect(renderSpyA).not.toHaveBeenCalled()
+		expect(renderSpyB).not.toHaveBeenCalled()
+	})
 })

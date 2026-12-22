@@ -275,6 +275,25 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 		const subagentActive =
 			subagents.length > 0 && subagents.some((s) => s.status === "running" || s.status === "queued")
 
+		// Latest-turn check commands: count "command" asks with their outputs, in order.
+		const checkState = useMemo(() => {
+			const commands: { text: string; output?: string }[] = []
+			for (const msg of messages) {
+				if ((msg.type === "say" && msg.say === "user_feedback") || (msg.type === "ask" && msg.ask === "followup")) {
+					commands.length = 0
+				}
+				if (msg.type === "ask" && msg.ask === "command" && msg.text) {
+					commands.push({ text: msg.text })
+				} else if (msg.type === "say" && msg.say === "command_output" && commands.length > 0) {
+					commands[commands.length - 1].output = msg.text ?? ""
+				}
+			}
+			const passed = commands.filter((c) => /Exit code: 0\b/.test(c.output ?? "")).length
+			const failed = commands.filter((c) => /Exit code: [1-9]\d*\b/.test(c.output ?? "")).length
+			const running = activity.category === "runningCommand" && !activity.isCompleted
+			return { total: commands.length, passed, failed, running }
+		}, [messages, activity.category, activity.isCompleted])
+
 		const actionLabel = t(`chat:stepGroup.actions.${activity.category}`, { defaultValue: activity.category })
 		const ActivityIcon = CATEGORY_ICON[activity.category]
 
@@ -379,6 +398,25 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 										/>
 										<span>
 											{subagentCompleted}/{subagentTotal}
+										</span>
+									</span>
+								)}
+
+								{checkState.total > 0 && (
+									<span
+										data-testid="composer-status-checks"
+										className={cn(
+											"inline-flex items-center gap-1 text-[11px] tabular-nums",
+											checkState.failed > 0
+												? "text-vscode-errorForeground"
+												: checkState.passed > 0
+													? "text-vscode-charts-green"
+													: "text-vscode-descriptionForeground",
+										)}>
+										<CheckCircle2 className="size-3 shrink-0" aria-hidden="true" />
+										<span>
+											{checkState.passed}/{checkState.total}
+											{checkState.failed > 0 ? ` · ${checkState.failed}✗` : ""}
 										</span>
 									</span>
 								)}

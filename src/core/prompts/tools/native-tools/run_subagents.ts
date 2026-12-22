@@ -4,7 +4,7 @@ export const MAX_PARALLEL_SUBAGENTS = 5
 export const DEFAULT_SUBAGENT_MAX_TURNS = 12
 export const MAX_SUBAGENT_TURNS = 25
 
-const RUN_SUBAGENTS_DESCRIPTION = `Run 1 to ${MAX_PARALLEL_SUBAGENTS} subagents concurrently and wait for their results. Use only for >=2 genuinely independent tracks; handle 1-2 file lookups or edits directly.
+const RUN_SUBAGENTS_DESCRIPTION = `Run 1 to ${MAX_PARALLEL_SUBAGENTS} subagents concurrently and wait for their results. Use whenever the work splits into >=2 genuinely independent tracks — by subsystem, module, file set, or independent section of one large file. Do it directly only for one tightly-coupled edit or a quick 1-2 file lookup.
 
 - access="read_only" (default): read/search only; edits and commands blocked.
 - access="write": edits and permitted commands in an isolated git worktree (workspace="worktree" default) so parallel authors cannot overwrite each other.

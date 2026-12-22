@@ -13,6 +13,36 @@ const codeMode = modes.find((m) => m.slug === "code")?.slug || "code"
 const architectMode = modes.find((m) => m.slug === "architect")?.slug || "architect"
 const askMode = modes.find((m) => m.slug === "ask")?.slug || "ask"
 
+describe("validateToolUse path guard", () => {
+	it("rejects a JSON object passed as write_to_file path", () => {
+		expect(() =>
+			validateToolUse("write_to_file", codeMode, [], undefined, {
+				path: '{"path":"src/a.ts","content":"x"}',
+				content: "x",
+			}),
+		).toThrow(/plain file path string/)
+	})
+
+	it("rejects a JSON object passed as edit file_path", () => {
+		expect(() =>
+			validateToolUse("edit", codeMode, [], undefined, {
+				file_path: '{"file_path":"src/a.ts","old_string":"a","new_string":"b"}',
+				old_string: "a",
+				new_string: "b",
+			}),
+		).toThrow(/plain file path string/)
+	})
+
+	it("allows ordinary file paths", () => {
+		expect(() =>
+			validateToolUse("write_to_file", codeMode, [], undefined, { path: "src/a.ts", content: "x" }),
+		).not.toThrow()
+		expect(() =>
+			validateToolUse("apply_diff", codeMode, [], undefined, { path: "src/a.ts", diff: "@@ -1,1 +1,1 @@" }),
+		).not.toThrow()
+	})
+})
+
 describe("mode-validator", () => {
 	describe("isToolAllowedForMode", () => {
 		describe("code mode", () => {

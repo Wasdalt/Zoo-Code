@@ -28,7 +28,6 @@ const RETRY_ERROR_PROMPT_RE = /^\[ERROR\]\s+(?:You did not use a tool\b|Please r
 
 const LOW_PRIORITY_LEVELS: readonly ReasoningEffortExtended[] = ["low", "minimal", "medium", "high"]
 const MEDIUM_PRIORITY_LEVELS: readonly ReasoningEffortExtended[] = ["medium", "low", "high", "minimal"]
-const HIGH_FLOOR_PRIORITY_LEVELS: readonly ReasoningEffortExtended[] = ["medium", "high", "low", "minimal"]
 const HIGH_PRIORITY_LEVELS: readonly ReasoningEffortExtended[] = ["high", "medium", "xhigh", "max", "low"]
 
 function stripWrapperTags(text: string): string {
@@ -101,14 +100,14 @@ function hasToolResultError(content: Anthropic.Messages.MessageParam["content"])
 }
 
 function clampAdaptiveLevel(
-	target: "low" | "medium" | "high" | "high_floor",
+	target: "low" | "medium" | "high",
 	supportsReasoningEffort: ModelInfo["supportsReasoningEffort"],
 ): ReasoningEffortExtended | undefined {
 	if (!supportsReasoningEffort) {
 		return undefined
 	}
 	if (!Array.isArray(supportsReasoningEffort)) {
-		return target === "high_floor" ? "medium" : target
+		return target
 	}
 	const allowed = supportsReasoningEffort.filter((level) => level !== "disable" && level !== "none")
 	if (allowed.length === 0) {
@@ -116,13 +115,7 @@ function clampAdaptiveLevel(
 	}
 	const allowedSet = new Set<string>(allowed)
 	const candidates =
-		target === "low"
-			? LOW_PRIORITY_LEVELS
-			: target === "medium"
-				? MEDIUM_PRIORITY_LEVELS
-				: target === "high_floor"
-					? HIGH_FLOOR_PRIORITY_LEVELS
-					: HIGH_PRIORITY_LEVELS
+		target === "low" ? LOW_PRIORITY_LEVELS : target === "medium" ? MEDIUM_PRIORITY_LEVELS : HIGH_PRIORITY_LEVELS
 	for (const candidate of candidates) {
 		if (allowedSet.has(candidate)) {
 			return candidate
@@ -191,22 +184,18 @@ export function resolveAdaptiveReasoningEffort({
 	const nonEmptyLines = promptText ? promptText.split(/\r?\n/).filter((line) => line.trim().length > 0).length : 0
 	const hasCodeFence = promptText.includes("```")
 	const isRetryPrompt = RETRY_ERROR_PROMPT_RE.test(promptText)
-	const hasHighDefaultFloor = modelInfo?.reasoningEffort === "high" || modelInfo?.reasoningEffort === "max"
 
-	let target: "low" | "medium" | "high" | "high_floor" = hasHighDefaultFloor ? "high_floor" : "low"
+	let target: "low" | "medium" | "high" = "low"
 	if (
 		sawToolError ||
 		isRetryPrompt ||
 		COMPLEX_TASK_RE.test(promptText) ||
-		toolTurnsInCurrentTurn >= 10 ||
+		toolTurnsInCurrentTurn >= 28 ||
 		promptText.length >= 600 ||
 		nonEmptyLines >= 8
 	) {
 		target = "high"
-	} else if (
-		!hasHighDefaultFloor &&
-		(toolTurnsInCurrentTurn >= 5 || promptText.length >= 260 || nonEmptyLines >= 4 || hasCodeFence)
-	) {
+	} else if (toolTurnsInCurrentTurn >= 16 || promptText.length >= 260 || nonEmptyLines >= 4 || hasCodeFence) {
 		target = "medium"
 	}
 

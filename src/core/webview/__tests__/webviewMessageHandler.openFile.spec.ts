@@ -388,6 +388,16 @@ describe("webviewMessageHandler - openFile markdown workspace containment", () =
 	// First-party callers (slash-command settings, modes, MCP) are not flagged
 	// and keep the previous behavior, including global config files that live
 	// outside the workspace.
+	it("rejects an openFileDiff request that points outside the workspace", async () => {
+		await webviewMessageHandler(mockProvider, {
+			type: "openFileDiff",
+			text: OUTSIDE_ABS,
+		})
+
+		expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith("vscode.diff", expect.anything(), expect.anything(), expect.anything())
+		expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(cannotAccessPathError(OUTSIDE_ABS))
+	})
+
 	it("keeps legacy behavior for untagged callers opening paths outside the workspace", async () => {
 		await webviewMessageHandler(mockProvider, {
 			type: "openFile",

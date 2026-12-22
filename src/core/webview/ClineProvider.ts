@@ -354,6 +354,8 @@ export class ClineProvider
 	private readonly rateLimitClock: RateLimitClock = createRateLimitClock()
 
 	private recentTasksCache?: string[]
+	private zooCodeAuthModulePromise?: Promise<typeof import("../../services/zoo-code-auth")>
+	private readonly cachedHostname = os.hostname()
 	public readonly taskHistoryStore: TaskHistoryStore
 	private readonly taskTitleService: TaskTitleService
 	private taskHistoryStoreInitialized = false
@@ -3405,12 +3407,13 @@ export class ClineProvider
 			zooCodeUserEmail: undefined,
 			zooCodeUserImage: undefined,
 			zooCodeBaseUrl: "https://www.zoocode.dev",
-			deviceName: os.hostname(),
+			deviceName: this.cachedHostname,
 		}
 
 		try {
+			this.zooCodeAuthModulePromise ??= import("../../services/zoo-code-auth")
 			const { isZooCodeAuthenticated, getCachedZooCodeUserInfo, getZooCodeBaseUrl } =
-				await import("../../services/zoo-code-auth")
+				await this.zooCodeAuthModulePromise
 			const userInfo = getCachedZooCodeUserInfo()
 			zooCodeState = {
 				zooCodeIsAuthenticated: await isZooCodeAuthenticated(),
@@ -3418,7 +3421,7 @@ export class ClineProvider
 				zooCodeUserEmail: userInfo.email,
 				zooCodeUserImage: userInfo.image,
 				zooCodeBaseUrl: getZooCodeBaseUrl(),
-				deviceName: os.hostname(),
+				deviceName: this.cachedHostname,
 			}
 		} catch {
 			// Keep the default unauthenticated state if the optional Zoo Code auth service is unavailable.

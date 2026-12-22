@@ -1,6 +1,6 @@
 import type OpenAI from "openai"
 
-const EXECUTE_COMMAND_DESCRIPTION = `Execute a CLI command on the user's system. Tailor commands to the OS and shell, and explain what the command does. Prefer direct CLI commands over temporary scripts, and use relative paths where possible. A zero exit code alone does not prove success; verify the result with a small check before repeating expensive commands. For long-running processes, set a timeout so the command continues in the background and output so far is returned.`
+const EXECUTE_COMMAND_DESCRIPTION = `Execute a CLI command on the user's system. Tailor commands to the OS and shell, and explain what the command does. Prefer direct CLI commands over temporary scripts, and use relative paths where possible. Batch independent read-only shell probes into one compound command (e.g. \`cmd1; cmd2\`) instead of spending separate turns on single lookups. A zero exit code alone does not prove success; verify the result with a small check before repeating expensive commands. For long-running processes, set a timeout so the command continues in the background and output so far is returned.`
 
 const COMMAND_PARAMETER_DESCRIPTION = `Shell command to execute`
 

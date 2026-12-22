@@ -43,8 +43,37 @@ const CATEGORY_ICON: Record<StepActionCategory, LucideIcon> = {
 interface StepGroupRowProps {
 	group: StepGroupItem
 	isExpanded: boolean
+	isLastGroup?: boolean
 	onToggleExpand: (ts: number) => void
 	renderMessage: (message: ClineMessage, index: number, isLastInGroup: boolean) => React.ReactNode
+}
+
+function sameMessageList(a: readonly ClineMessage[], b: readonly ClineMessage[]): boolean {
+	if (a === b) return true
+	if (a.length !== b.length) return false
+	for (let i = 0; i < a.length; i++) {
+		if (a[i] !== b[i]) return false
+	}
+	return true
+}
+
+function areStepGroupPropsEqual(prev: StepGroupRowProps, next: StepGroupRowProps): boolean {
+	if (
+		prev.isExpanded !== next.isExpanded ||
+		(prev.isLastGroup ?? true) !== (next.isLastGroup ?? true) ||
+		prev.onToggleExpand !== next.onToggleExpand ||
+		prev.group.ts !== next.group.ts ||
+		prev.group.endTs !== next.group.endTs ||
+		prev.group.isActive !== next.group.isActive ||
+		!sameMessageList(prev.group.messages, next.group.messages)
+	) {
+		return false
+	}
+	// Completed, collapsed groups only render their header and never invoke `renderMessage`.
+	if (!next.isExpanded && !next.group.isActive) {
+		return true
+	}
+	return prev.renderMessage === next.renderMessage
 }
 
 function formatDurationSeconds(seconds: number): string {
@@ -57,7 +86,7 @@ function formatDurationSeconds(seconds: number): string {
 }
 
 export const StepGroupRow: React.FC<StepGroupRowProps> = memo(
-	({ group, isExpanded, onToggleExpand, renderMessage }) => {
+	({ group, isExpanded, isLastGroup = true, onToggleExpand, renderMessage }) => {
 		const { t } = useAppTranslation()
 		const [now, setNow] = useState(() => Date.now())
 
@@ -152,7 +181,7 @@ export const StepGroupRow: React.FC<StepGroupRowProps> = memo(
 						<div className="flex max-h-[340px] flex-col gap-0.5 overflow-y-auto border-t border-vscode-panel-border/50 px-2 py-1.5">
 							{visibleMessages.map((msg, idx) => (
 								<div key={`${msg.ts}-${idx}`} data-step-category={inferStepCategory(msg)}>
-									{renderMessage(msg, idx, idx === visibleMessages.length - 1)}
+									{renderMessage(msg, idx, isLastGroup && idx === visibleMessages.length - 1)}
 								</div>
 							))}
 						</div>
@@ -161,4 +190,5 @@ export const StepGroupRow: React.FC<StepGroupRowProps> = memo(
 			</div>
 		)
 	},
+	areStepGroupPropsEqual,
 )

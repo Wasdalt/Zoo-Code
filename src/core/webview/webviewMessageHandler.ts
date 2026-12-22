@@ -2608,6 +2608,33 @@ export const webviewMessageHandler = async (
 				}
 				filePath = path.resolve(cwd, filePath)
 			}
+			// Workspace-boundary validation: a webview request must not read files
+			// outside the workspace through the diff path (mirrors readFileContent /
+			// markdown-sourced openFile). A task's cwd (e.g. a worktree) is also a
+			// legitimate root, checked through realpath so a symlink cannot escape.
+			const isInsideTaskCwd = await (async () => {
+				if (!cwd) {
+					return false
+				}
+				try {
+					const [realCwd, realTarget] = await Promise.all([
+						fs.realpath(cwd),
+						fs.realpath(filePath).catch(() => path.resolve(filePath)),
+					])
+					return realTarget === realCwd || realTarget.startsWith(realCwd + path.sep)
+				} catch {
+					return false
+				}
+			})()
+			if (!isInsideTaskCwd && (isPathOutsideWorkspace(filePath) || (await isRealPathOutsideWorkspace(filePath)))) {
+				void vscode.window.showErrorMessage(
+					t("common:errors.cannot_access_path", {
+						path: rawPath,
+						error: t("common:errors.path_outside_workspace"),
+					}),
+				)
+				break
+			}
 			if (await openPendingNewFileDiffPreview(provider, filePath, cwd)) {
 				break
 			}
