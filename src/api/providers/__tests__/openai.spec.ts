@@ -357,6 +357,7 @@ describe("OpenAiHandler", () => {
 					"User-Agent": `ZooCode/${Package.version}`,
 				},
 				timeout: MOCK_TIMEOUT_MS,
+				maxRetries: 0,
 			})
 		})
 

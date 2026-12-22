@@ -57,6 +57,7 @@ export class AnthropicHandler extends BaseProvider implements SingleCompletionHa
 			baseURL: this.options.anthropicBaseUrl || undefined,
 			[apiKeyFieldName]: this.options.apiKey,
 			timeout: this.timeoutMs,
+			maxRetries: this.maxRetries,
 		})
 	}
 

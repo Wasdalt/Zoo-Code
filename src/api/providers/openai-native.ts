@@ -131,6 +131,7 @@ export class OpenAiNativeHandler extends BaseProvider implements SingleCompletio
 				"User-Agent": userAgent,
 			},
 			timeout: this.timeoutMs,
+			maxRetries: this.maxRetries,
 		})
 	}
 

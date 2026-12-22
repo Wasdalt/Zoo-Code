@@ -1905,6 +1905,20 @@ export const ChatRowContent = ({
 						const retryTimerMatch = message.text.match(/<retry_timer>(.*?)<\/retry_timer>/)
 						const retryTimer = retryTimerMatch && retryTimerMatch[1] ? parseInt(retryTimerMatch[1], 10) : 0
 						rawError = message.text.replace(/<retry_timer>(.*?)<\/retry_timer>/, "").trim()
+						if (code === undefined && rawError) {
+							if (
+								/\b(?:terminated|connection(?:\s+error)?|econnreset|econnrefused|etimedout|epipe|enotfound|eai_again|fetch failed|network|socket hang up|premature close|timed?\s*out|timeouterror)\b/i.test(
+									rawError,
+								)
+							) {
+								body = t("chat:apiRequest.errorMessage.connection")
+							} else {
+								const firstLine = rawError.split("\n")[0]?.trim()
+								if (firstLine) {
+									body = firstLine.length > 160 ? `${firstLine.slice(0, 157)}...` : firstLine
+								}
+							}
+						}
 						retryInfo = retryTimer > 0 && (
 							<p
 								className={cn(

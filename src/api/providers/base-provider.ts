@@ -16,6 +16,8 @@ import { getApiRequestTimeout } from "./utils/timeout-config"
  */
 export abstract class BaseProvider implements ApiHandler {
 	protected readonly timeoutMs: number = getApiRequestTimeout()
+	/** Disable hidden SDK retries so Task owns backoff, error classification, and live UI timers. */
+	protected readonly maxRetries: number = 0
 
 	private catalogFetch?: Promise<void>
 	private catalogLoaded = false

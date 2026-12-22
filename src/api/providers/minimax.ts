@@ -78,6 +78,7 @@ export class MiniMaxHandler extends BaseProvider implements SingleCompletionHand
 			baseURL,
 			apiKey: options.minimaxApiKey,
 			timeout: this.timeoutMs,
+			maxRetries: this.maxRetries,
 		})
 	}
 

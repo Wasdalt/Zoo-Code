@@ -554,6 +554,7 @@ export class OpenAiCodexHandler extends BaseProvider implements SingleCompletion
 						baseURL: CODEX_API_BASE_URL,
 						defaultHeaders: codexHeaders,
 						timeout: this.timeoutMs,
+						maxRetries: this.maxRetries,
 					})
 
 				const stream = (await unwrapWithRateLimitHeaders(

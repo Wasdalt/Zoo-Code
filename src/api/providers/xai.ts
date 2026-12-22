@@ -51,6 +51,7 @@ export class XAIHandler extends BaseProvider implements SingleCompletionHandler 
 			apiKey: apiKey,
 			defaultHeaders: DEFAULT_HEADERS,
 			timeout: this.timeoutMs,
+			maxRetries: this.maxRetries,
 		})
 	}
 

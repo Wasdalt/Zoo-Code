@@ -163,3 +163,38 @@ export function handleProviderError(
 export function handleOpenAIError(error: unknown, providerName: string): Error {
 	return handleProviderError(error, providerName, { messagePrefix: "completion" })
 }
+
+const RETRYABLE_CLIENT_STATUSES = new Set([408, 409, 429])
+
+const DETERMINISTIC_ERROR_NAME_RE = /^(?:InvalidRequestyUrlError|OutputTokenLimitError)$/
+const DETERMINISTIC_ERROR_MESSAGE_RE =
+	/\b(?:not authenticated|authentication_error|invalid[_ ]api[_ ]key|missing api key|insufficient_quota|exceeded your current quota)\b/i
+
+/**
+ * Returns `true` when an API failure is deterministic (4xx client/auth/billing/validation
+ * error other than 408/409/429, or an explicit authentication/config failure) so
+ * automatic retries should stop immediately and surface `api_req_failed` to the user.
+ */
+export function isNonRetryableApiError(error: unknown): boolean {
+	const status = getNumericHttpStatus(error)
+	if (status !== undefined) {
+		if (status >= 400 && status < 500 && !RETRYABLE_CLIENT_STATUSES.has(status)) {
+			return true
+		}
+		return false
+	}
+
+	if (!error || typeof error !== "object") {
+		return false
+	}
+
+	const candidate = error as { name?: unknown; message?: unknown }
+	if (typeof candidate.name === "string" && DETERMINISTIC_ERROR_NAME_RE.test(candidate.name)) {
+		return true
+	}
+	if (typeof candidate.message === "string" && DETERMINISTIC_ERROR_MESSAGE_RE.test(candidate.message)) {
+		return true
+	}
+
+	return false
+}

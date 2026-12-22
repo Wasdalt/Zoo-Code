@@ -207,6 +207,7 @@ describe("ZooGatewayHandler", () => {
 					"X-Zoo-Extension-Version": Package.version,
 				}),
 				timeout: MOCK_TIMEOUT_MS,
+				maxRetries: 0,
 			})
 		})
 

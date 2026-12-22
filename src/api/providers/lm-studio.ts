@@ -55,6 +55,7 @@ export class LmStudioHandler extends BaseProvider implements SingleCompletionHan
 			baseURL: (this.options.lmStudioBaseUrl || "http://localhost:1234") + "/v1",
 			apiKey: apiKey,
 			timeout: this.timeoutMs,
+			maxRetries: this.maxRetries,
 		})
 	}
 

@@ -87,6 +87,7 @@ export class QwenCodeHandler extends BaseProvider implements SingleCompletionHan
 					"X-DashScope-AuthType": "qwen-oauth",
 				},
 				timeout: this.timeoutMs,
+				maxRetries: this.maxRetries,
 			})
 		}
 		return this.client

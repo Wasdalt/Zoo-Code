@@ -85,6 +85,7 @@ describe("VertexHandler", () => {
 				projectId: "test-project",
 				region: "us-central1",
 				timeout: MOCK_TIMEOUT_MS,
+				maxRetries: 0,
 			})
 		})
 

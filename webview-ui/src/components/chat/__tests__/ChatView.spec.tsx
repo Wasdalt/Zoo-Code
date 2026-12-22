@@ -2297,4 +2297,59 @@ describe("ChatView - File Changes Panel completion", () => {
 		expect(editRow.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 		expect(header.compareDocumentPosition(completionRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 	})
+
+	it("hides transient api_req_retry_delayed once the next request starts", async () => {
+		renderChatView()
+
+		const baseTs = Date.now()
+		mockPostMessage({
+			clineMessages: [
+				{ type: "say", say: "task", ts: baseTs - 4000, text: "Task" },
+				{
+					type: "say",
+					say: "api_req_started",
+					ts: baseTs - 3000,
+					text: JSON.stringify({ apiProtocol: "openai" }),
+				},
+				{
+					type: "say",
+					say: "api_req_retry_delayed",
+					ts: baseTs - 2000,
+					partial: true,
+					text: "terminated\n<retry_timer>2</retry_timer>",
+				},
+			],
+		})
+
+		expect(await screen.findByText(/api_req_retry_delayed/)).toBeInTheDocument()
+
+		mockPostMessage({
+			clineMessages: [
+				{ type: "say", say: "task", ts: baseTs - 4000, text: "Task" },
+				{
+					type: "say",
+					say: "api_req_started",
+					ts: baseTs - 3000,
+					text: JSON.stringify({ apiProtocol: "openai" }),
+				},
+				{
+					type: "say",
+					say: "api_req_retry_delayed",
+					ts: baseTs - 2000,
+					partial: false,
+					text: "terminated\n",
+				},
+				{
+					type: "say",
+					say: "api_req_started",
+					ts: baseTs - 1000,
+					text: JSON.stringify({ apiProtocol: "openai" }),
+				},
+			],
+		})
+
+		await waitFor(() => {
+			expect(screen.queryByText(/api_req_retry_delayed/)).toBeNull()
+		})
+	})
 })

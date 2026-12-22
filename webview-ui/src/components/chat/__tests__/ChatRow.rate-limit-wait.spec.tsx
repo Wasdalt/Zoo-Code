@@ -15,6 +15,8 @@ vi.mock("@src/i18n/TranslationContext", () => ({
 				"chat:apiRequest.failed": "API Request Failed",
 				"chat:apiRequest.errorTitle": "Provider Error",
 				"chat:apiRequest.errorMessage.401": "Couldn't authenticate with provider.",
+				"chat:apiRequest.errorMessage.connection":
+					"Connection error. Make sure you have a working internet connection.",
 				"chat:apiRequest.errorMessage.unknown": "Unknown API error. Please report this on GitHub.",
 				"chat:apiRequest.errorMessage.docs": "Docs",
 			}
@@ -122,5 +124,22 @@ describe("ChatRow - rate limit wait", () => {
 			"href",
 			"mailto:support@zoocode.dev?subject=Unknown API Error&body=[Please include full error details]",
 		)
+	})
+
+	it("shows connection message instead of generic failure for terminated stream retries", () => {
+		const message: ClineMessage = {
+			type: "say",
+			say: "api_req_retry_delayed",
+			ts: Date.now(),
+			text: "terminated\n<retry_timer>2</retry_timer>",
+		}
+
+		renderChatRow(message)
+
+		expect(
+			screen.getByText("Connection error. Make sure you have a working internet connection."),
+		).toBeInTheDocument()
+		expect(screen.getByText("2s")).toBeInTheDocument()
+		expect(screen.queryByText("API Request Failed")).toBeNull()
 	})
 })

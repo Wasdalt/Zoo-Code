@@ -1,4 +1,10 @@
-import { getNumericHttpStatus, handleOpenAIError, handleProviderError, hasNumericHttpStatus } from "../error-handler"
+import {
+	getNumericHttpStatus,
+	handleOpenAIError,
+	handleProviderError,
+	hasNumericHttpStatus,
+	isNonRetryableApiError,
+} from "../error-handler"
 
 describe("handleProviderError", () => {
 	const providerName = "TestProvider"
@@ -422,5 +428,31 @@ describe("getNumericHttpStatus", () => {
 		// A callable is not an HTTP error carrier even when a numeric status is attached.
 		expect(getNumericHttpStatus(Object.assign(() => undefined, { status: 429 }))).toBeUndefined()
 		expect(getNumericHttpStatus(Object.assign(() => undefined, { statusCode: 429 }))).toBeUndefined()
+	})
+})
+
+describe("isNonRetryableApiError", () => {
+	it.each([400, 401, 402, 403, 404, 422])("treats deterministic HTTP %i as non-retryable", (status) => {
+		expect(isNonRetryableApiError(Object.assign(new Error(`HTTP ${status}`), { status }))).toBe(true)
+		expect(isNonRetryableApiError({ statusCode: status })).toBe(true)
+	})
+
+	it.each([408, 409, 429, 500, 502, 503, 504, 529])("allows automatic retry for HTTP %i", (status) => {
+		expect(isNonRetryableApiError(Object.assign(new Error(`HTTP ${status}`), { status }))).toBe(false)
+	})
+
+	it("allows automatic retry for transient network/stream failures without status", () => {
+		expect(isNonRetryableApiError(new TypeError("terminated"))).toBe(false)
+		expect(isNonRetryableApiError(new Error("Connection error."))).toBe(false)
+		expect(isNonRetryableApiError(Object.assign(new Error("timed out"), { name: "TimeoutError" }))).toBe(false)
+	})
+
+	it("stops automatic retry for auth, quota, and invalid-url errors without status", () => {
+		expect(isNonRetryableApiError(new Error("Not authenticated with OpenAI Codex."))).toBe(true)
+		expect(isNonRetryableApiError(new Error("invalid_api_key"))).toBe(true)
+		expect(isNonRetryableApiError(new Error("exceeded your current quota"))).toBe(true)
+		expect(isNonRetryableApiError(Object.assign(new Error("bad url"), { name: "InvalidRequestyUrlError" }))).toBe(
+			true,
+		)
 	})
 })

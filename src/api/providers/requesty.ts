@@ -99,6 +99,7 @@ export class RequestyHandler extends BaseProvider implements SingleCompletionHan
 			apiKey: apiKey,
 			defaultHeaders: DEFAULT_HEADERS,
 			timeout: this.timeoutMs,
+			maxRetries: this.maxRetries,
 		})
 	}
 

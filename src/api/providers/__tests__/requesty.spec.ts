@@ -195,6 +195,7 @@ describe("RequestyHandler", () => {
 				"User-Agent": `ZooCode/${Package.version}`,
 			},
 			timeout: MOCK_TIMEOUT_MS,
+			maxRetries: 0,
 		})
 	})
 
@@ -211,6 +212,7 @@ describe("RequestyHandler", () => {
 				"User-Agent": `ZooCode/${Package.version}`,
 			},
 			timeout: MOCK_TIMEOUT_MS,
+			maxRetries: 0,
 		})
 	})
 

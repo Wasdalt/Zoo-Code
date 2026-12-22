@@ -140,6 +140,8 @@ export class OpencodeGoHandler extends RouterProvider implements SingleCompletio
 				// streaming requests override it with taskId when available.
 				"x-opencode-session": this.sessionId,
 			},
+			timeout: this.timeoutMs,
+			maxRetries: this.maxRetries,
 		})
 	}
 

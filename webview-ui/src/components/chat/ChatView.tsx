@@ -1192,6 +1192,11 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 				if (message.say === "text" && (message.text ?? "") === "" && (message.images?.length ?? 0) === 0) {
 					return false
 				}
+				if (message.say === "api_req_retry_delayed" || message.say === "api_req_rate_limit_wait") {
+					const last1 = modifiedMessages.at(-1)
+					const last2 = modifiedMessages.at(-2)
+					return (last1?.ask === "resume_task" && last2 === message) || message === last1
+				}
 				return true
 			}
 

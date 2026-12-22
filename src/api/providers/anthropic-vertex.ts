@@ -56,6 +56,7 @@ export class AnthropicVertexHandler extends BaseProvider implements SingleComple
 					credentials: parsedVertexCredentials,
 				}),
 				timeout: this.timeoutMs,
+				maxRetries: this.maxRetries,
 			})
 		} else if (this.options.vertexKeyFile) {
 			this.client = new AnthropicVertex({
@@ -66,9 +67,15 @@ export class AnthropicVertexHandler extends BaseProvider implements SingleComple
 					keyFile: this.options.vertexKeyFile,
 				}),
 				timeout: this.timeoutMs,
+				maxRetries: this.maxRetries,
 			})
 		} else {
-			this.client = new AnthropicVertex({ projectId, region, timeout: this.timeoutMs })
+			this.client = new AnthropicVertex({
+				projectId,
+				region,
+				timeout: this.timeoutMs,
+				maxRetries: this.maxRetries,
+			})
 		}
 	}
 

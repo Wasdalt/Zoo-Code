@@ -48,6 +48,7 @@ export abstract class RouterProvider extends BaseProvider {
 				...(options.openAiHeaders || {}),
 			},
 			timeout: this.timeoutMs,
+			maxRetries: this.maxRetries,
 		})
 	}
 

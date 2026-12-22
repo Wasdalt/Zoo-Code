@@ -166,6 +166,7 @@ import { mergeConsecutiveApiMessages } from "./mergeConsecutiveApiMessages"
 import { prepareApiConversationMessage } from "./apiConversationHistory"
 import { waitForThoughtSignatureDrain } from "./thoughtSignatureDrain"
 import { createTimeoutError, detachOnAbort } from "../../api/providers/utils/abort-signal"
+import { isNonRetryableApiError } from "../../api/providers/utils/error-handler"
 import { getApiRequestTimeout } from "../../api/providers/utils/timeout-config"
 import { shouldAddUserMessageToHistory } from "./messageCounting"
 import { type TaskExecutionContext } from "./providerHandoff"
@@ -178,7 +179,9 @@ import {
 	reportDivergence,
 } from "./run-state/runStateDivergence"
 
-const MAX_EXPONENTIAL_BACKOFF_SECONDS = 600 // 10 minutes
+const MAX_EXPONENTIAL_BACKOFF_SECONDS = 60 // 1 minute cap (unless server RetryInfo asks longer)
+const MAX_AUTO_RETRIES = 5 // Maximum automatic retries before asking the user
+const DEFAULT_RETRY_DELAY_SECONDS = 2
 const DEFAULT_USAGE_COLLECTION_TIMEOUT_MS = 5000 // 5 seconds
 // Streamed deltas arrive far faster than the webview can usefully re-render a growing message
 // (tables and code fences reflow on nearly every update), so partial updates post at most this often.
@@ -4589,15 +4592,14 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			// potential details for example), we need to update the text of that
 			// message.
 			const lastApiReqIndex = findLastIndex(this.clineMessages, (m) => m.say === "api_req_started")
-
-			this.clineMessages[lastApiReqIndex].text = JSON.stringify({
+			const nextApiReqText = JSON.stringify({
 				apiProtocol,
 			} satisfies ClineApiReqInfo)
-
-			// `say("api_req_started")` already added and persisted this message; only push the
-			// lightweight `messageUpdated` delta before starting the stream instead of re-writing
-			// the entire `ui_messages.json` and re-sending full state over IPC.
-			await this.updateClineMessage(this.clineMessages[lastApiReqIndex])
+			const apiReqMessage = lastApiReqIndex >= 0 ? this.clineMessages[lastApiReqIndex] : undefined
+			if (apiReqMessage && apiReqMessage.text !== nextApiReqText) {
+				apiReqMessage.text = nextApiReqText
+				await this.updateClineMessage(apiReqMessage)
+			}
 
 			try {
 				let cacheWriteTokens = 0
@@ -5334,27 +5336,44 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 								`[Task#${this.taskId}.${this.instanceId}] Stream failed, will retry: ${streamingFailedMessage}`,
 							)
 
+							const retryAttempt = currentItem.retryAttempt ?? 0
+							if (retryAttempt >= MAX_AUTO_RETRIES || isNonRetryableApiError(error)) {
+								const { response } = await this.ask("api_req_failed", rawErrorMessage)
+
+								if (response !== "yesButtonClicked") {
+									throw new Error("API request failed")
+								}
+
+								await this.say("api_req_retried")
+								stack.push({
+									userContent: currentUserContent,
+									includeFileDetails: false,
+									retryAttempt: retryAttempt + 1,
+								})
+								continue
+							}
+
 							// Apply exponential backoff similar to first-chunk errors when auto-resubmit is enabled
 							const stateForBackoff = await this.providerRef.deref()?.getState()
 							if (stateForBackoff?.autoApprovalEnabled) {
-								await this.backoffAndAnnounce(currentItem.retryAttempt ?? 0, error)
+								await this.backoffAndAnnounce(retryAttempt, error)
+							}
 
-								// Check if task was aborted during the backoff
-								if (this.abort) {
-									console.log(
-										`[Task#${this.taskId}.${this.instanceId}] Task aborted during mid-stream retry backoff`,
-									)
-									this.setAbortReason("user_cancelled")
-									await this.abortTask()
-									break
-								}
+							// Check if task was aborted during the backoff
+							if (this.abort) {
+								console.log(
+									`[Task#${this.taskId}.${this.instanceId}] Task aborted during mid-stream retry backoff`,
+								)
+								this.setAbortReason("user_cancelled")
+								await this.abortTask()
+								break
 							}
 
 							// Push the same content back onto the stack to retry, incrementing the retry attempt counter
 							stack.push({
 								userContent: currentUserContent,
 								includeFileDetails: false,
-								retryAttempt: (currentItem.retryAttempt ?? 0) + 1,
+								retryAttempt: retryAttempt + 1,
 							})
 
 							// Continue to retry the request
@@ -5761,12 +5780,13 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 					}
 
 					const state = await this.providerRef.deref()?.getState()
+					const retryAttempt = currentItem.retryAttempt ?? 0
 					// Keep the saved user turn in place for retry, decline, or cancellation.
 					// Wait for the automatic retry or ask the user for a retry decision.
-					if (state?.autoApprovalEnabled) {
+					if (state?.autoApprovalEnabled && retryAttempt < MAX_AUTO_RETRIES) {
 						// Auto-retry with backoff - don't persist failure message when retrying
 						await this.backoffAndAnnounce(
-							currentItem.retryAttempt ?? 0,
+							retryAttempt,
 							new Error(
 								"Unexpected API Response: The language model did not provide any assistant messages. This may indicate an issue with the API or the model's output.",
 							),
@@ -5810,7 +5830,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 					stack.push({
 						userContent: currentUserContent,
 						includeFileDetails: false,
-						retryAttempt: (currentItem.retryAttempt ?? 0) + 1,
+						retryAttempt: retryAttempt + 1,
 					})
 					continue
 				}
@@ -6800,7 +6820,12 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			}
 
 			// note that this api_req_failed ask is unique in that we only present this option if the api hasn't streamed any content yet (ie it fails on the first chunk due), as it would allow them to hit a retry button. However if the api failed mid-stream, it could be in any arbitrary state where some tools may have executed, so that error is handled differently and requires cancelling the task entirely.
-			if (autoApprovalEnabled && !(error instanceof InvalidRequestyUrlError)) {
+			if (
+				autoApprovalEnabled &&
+				retryAttempt < MAX_AUTO_RETRIES &&
+				!(error instanceof InvalidRequestyUrlError) &&
+				!isNonRetryableApiError(error)
+			) {
 				// Apply shared exponential backoff and countdown UX
 				await this.backoffAndAnnounce(retryAttempt, error)
 
@@ -6869,7 +6894,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	private async backoffAndAnnounce(retryAttempt: number, error: any): Promise<void> {
 		try {
 			const state = await this.providerRef.deref()?.getState()
-			const baseDelay = state?.requestDelaySeconds || 5
+			const baseDelay = state?.requestDelaySeconds || DEFAULT_RETRY_DELAY_SECONDS
 
 			let exponentialDelay = Math.min(
 				Math.ceil(baseDelay * Math.pow(2, retryAttempt)),
