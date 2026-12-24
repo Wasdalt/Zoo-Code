@@ -52,6 +52,7 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 	const { t } = useAppTranslation()
 	const ext = useContext(ExtensionStateContext)
 	const activeTabRef = useRef<HTMLButtonElement | null>(null)
+	const scrollContainerRef = useRef<HTMLDivElement | null>(null)
 
 	const sessionTabs = (tabs ?? []).filter((tab) => tab.status !== "draft")
 	const activeTaskTab = sessionTabs.find((tab) => tab.isActive)
@@ -63,6 +64,30 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 			el.scrollIntoView({ block: "nearest", inline: "nearest" })
 		}
 	}, [activeTaskTab?.taskId, isNewSessionActive, sessionTabs.length])
+
+	useEffect(() => {
+		const el = scrollContainerRef.current
+		if (!el) {
+			return
+		}
+
+		const onWheel = (event: WheelEvent) => {
+			if (el.scrollWidth <= el.clientWidth) {
+				return
+			}
+			const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX
+			if (delta === 0) {
+				return
+			}
+			event.preventDefault()
+			el.scrollLeft += delta
+		}
+
+		el.addEventListener("wheel", onWheel, { passive: false })
+		return () => {
+			el.removeEventListener("wheel", onWheel)
+		}
+	}, [])
 
 	const handleSwitchTab = (taskId: string) => {
 		ext?.switchSessionOptimistically?.(taskId)
@@ -90,7 +115,10 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 			aria-label={t("chat:sessionTabs.ariaLabel")}
 			data-testid="chat-session-tabs"
 			className={cn("flex items-center gap-1.5 px-2.5 pt-2 pb-1 shrink-0 select-none", className)}>
-			<div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+			<div
+				ref={scrollContainerRef}
+				data-testid="chat-session-tabs-scroller"
+				className="flex items-center gap-1.5 min-w-0 flex-1 overflow-x-auto scrollbar-hide [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 				<button
 					ref={isNewSessionActive ? activeTabRef : undefined}
 					type="button"

@@ -116,4 +116,36 @@ describe("ChatSessionTabs", () => {
 		expect(screen.getByTestId("session-tab-t2")).toHaveAttribute("aria-selected", "true")
 		expect(screen.getByTestId("session-tab-t3")).toHaveAttribute("aria-selected", "false")
 	})
+
+	it("scrolls tabs horizontally on mouse wheel without rendering scrollbar or arrow buttons", () => {
+		const tabs: SessionTabInfo[] = Array.from({ length: 8 }, (_, idx) => ({
+			taskId: `t${idx}`,
+			title: `Session ${idx}`,
+			status: "idle" as const,
+			isActive: idx === 0,
+		}))
+
+		render(<ChatSessionTabs tabs={tabs} />)
+
+		const scroller = screen.getByTestId("chat-session-tabs-scroller")
+		Object.defineProperty(scroller, "clientWidth", { configurable: true, value: 240 })
+		Object.defineProperty(scroller, "scrollWidth", { configurable: true, value: 760 })
+		let currentScrollLeft = 0
+		Object.defineProperty(scroller, "scrollLeft", {
+			configurable: true,
+			get: () => currentScrollLeft,
+			set: (v: number) => {
+				currentScrollLeft = Math.max(0, Math.min(520, v))
+			},
+		})
+
+		expect(screen.queryByTestId("session-tabs-scroll-left")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("session-tabs-scroll-right")).not.toBeInTheDocument()
+
+		fireEvent.wheel(scroller, { deltaY: 120, deltaX: 0 })
+		expect(currentScrollLeft).toBe(120)
+
+		fireEvent.wheel(scroller, { deltaY: 0, deltaX: -40 })
+		expect(currentScrollLeft).toBe(80)
+	})
 })
