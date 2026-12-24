@@ -1,9 +1,10 @@
-import { memo, useEffect, useRef } from "react"
+import { memo, useContext, useEffect, useRef } from "react"
 import { AlertCircle, CheckCircle2, Circle, Clock, List, Plus, X } from "lucide-react"
 import type { SessionTabInfo, SessionTabStatus } from "@roo-code/types"
 
 import { cn } from "@src/lib/utils"
 import { useAppTranslation } from "@src/i18n/TranslationContext"
+import { ExtensionStateContext } from "@src/context/ExtensionStateContext"
 import { vscode } from "@src/utils/vscode"
 
 import { enabledChatControlClassName } from "./chatControlStyles"
@@ -49,6 +50,7 @@ const StatusIndicator = ({ status }: { status: SessionTabStatus }) => {
 
 export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionTabsProps) => {
 	const { t } = useAppTranslation()
+	const ext = useContext(ExtensionStateContext)
 	const activeTabRef = useRef<HTMLButtonElement | null>(null)
 
 	const sessionTabs = (tabs ?? []).filter((tab) => tab.status !== "draft")
@@ -63,6 +65,7 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 	}, [activeTaskTab?.taskId, isNewSessionActive, sessionTabs.length])
 
 	const handleSwitchTab = (taskId: string) => {
+		ext?.switchSessionOptimistically?.(taskId)
 		vscode.postMessage({ type: "switchSessionTab", taskId })
 	}
 
@@ -71,6 +74,7 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 	}
 
 	const handleNewTab = () => {
+		ext?.switchSessionOptimistically?.(undefined)
 		onNewTab?.()
 		vscode.postMessage({ type: "newSessionTab" })
 	}

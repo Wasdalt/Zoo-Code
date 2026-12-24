@@ -4,14 +4,11 @@ import { getTaskDisplayTitle, isRecentlyUsedTask, type DisplayHistoryItem } from
 
 import { vscode } from "@/utils/vscode"
 import { cn } from "@/lib/utils"
-import { formatDateTime } from "@/utils/format"
 import { ExtensionStateContext } from "@/context/ExtensionStateContext"
-import { useAppTranslation } from "@/i18n/TranslationContext"
 import { Checkbox } from "@/components/ui/checkbox"
 
 import TaskItemFooter from "./TaskItemFooter"
 import { TaskTitleEditor } from "./TaskTitleEditor"
-import { StandardTooltip } from "../ui"
 
 interface TaskItemProps {
 	item: DisplayHistoryItem
@@ -43,10 +40,7 @@ const TaskItem = ({
 	className,
 }: TaskItemProps) => {
 	const [isRenaming, setIsRenaming] = useState(false)
-	const { t, language } = useAppTranslation()
 	const ext = useContext(ExtensionStateContext)
-	const timeFormat = ext?.timeFormat
-	const dateFormat = ext?.dateFormat
 
 	const handleClick = () => {
 		if (isRenaming) {
@@ -63,27 +57,8 @@ const TaskItem = ({
 	const isCompact = variant === "compact"
 	const displayTitle = getTaskDisplayTitle(item)
 	const workspaceFolder = getWorkspaceFolderName(item.workspace)
-	const updatedLabel = formatDateTime(item.ts, language, timeFormat, dateFormat)
 	const isCurrentTask = Boolean(ext?.currentTaskItem?.id && ext.currentTaskItem.id === item.id)
 	const isRecentTask = !isCurrentTask && isRecentlyUsedTask(item.ts)
-
-	const tooltipContent = (
-		<div className="flex flex-col gap-1 max-w-[280px]">
-			<div className="font-medium text-xs text-vscode-foreground break-words">{displayTitle}</div>
-			{displayTitle !== item.task && (
-				<div className="text-[11px] text-vscode-descriptionForeground line-clamp-2 break-words">
-					{item.task}
-				</div>
-			)}
-			<div className="flex items-center gap-1.5 text-[11px] text-vscode-descriptionForeground/90 pt-0.5">
-				<Folder className="size-3 shrink-0" />
-				<span className="truncate">
-					{workspaceFolder || t("history:noWorkspace", { defaultValue: "No project" })}
-				</span>
-			</div>
-			<div className="text-[11px] text-vscode-descriptionForeground/75">{updatedLabel}</div>
-		</div>
-	)
 
 	return (
 		<div
@@ -148,25 +123,24 @@ const TaskItem = ({
 							/>
 						) : (
 							<div
+								title={displayTitle}
 								className={cn(
 									"flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[13px] leading-snug",
 									isCurrentTask || isRecentTask ? "font-medium" : "font-normal",
 								)}
 								data-testid="task-content">
-								<StandardTooltip content={tooltipContent}>
-									<span className="block truncate">{displayTitle}</span>
-								</StandardTooltip>
+								<span className="block truncate">{displayTitle}</span>
 							</div>
 						)}
 
 						{showWorkspace && item.workspace && !isRenaming && (
-							<StandardTooltip content={item.workspace}>
-								<span className="hidden min-[360px]:inline-flex items-center gap-1 shrink-0 text-[11px] text-vscode-descriptionForeground/70">
-									<Folder className="size-3 shrink-0 opacity-70" />
-									<span className="max-w-[96px] truncate">{workspaceFolder}</span>
-									<span className="sr-only">{item.workspace}</span>
-								</span>
-							</StandardTooltip>
+							<span
+								title={item.workspace}
+								className="hidden min-[360px]:inline-flex items-center gap-1 shrink-0 text-[11px] text-vscode-descriptionForeground/70">
+								<Folder className="size-3 shrink-0 opacity-70" />
+								<span className="max-w-[96px] truncate">{workspaceFolder}</span>
+								<span className="sr-only">{item.workspace}</span>
+							</span>
 						)}
 					</div>
 

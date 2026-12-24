@@ -1,4 +1,4 @@
-import { memo, useContext } from "react"
+import { memo, useContext, useMemo } from "react"
 
 import { vscode } from "@src/utils/vscode"
 import { useAppTranslation } from "@src/i18n/TranslationContext"
@@ -11,7 +11,15 @@ import TaskGroupItem from "./TaskGroupItem"
 const HistoryPreview = () => {
 	const { tasks, searchQuery } = useTaskSearch({ defaultShowAllWorkspaces: true })
 	const ext = useContext(ExtensionStateContext)
-	const { groups, toggleExpand, toggleForkExpand } = useGroupedTasks(tasks, searchQuery, ext?.currentTaskItem?.id)
+	const recentSubset = useMemo(
+		() => (tasks.length > 60 ? [...tasks].sort((a, b) => b.ts - a.ts).slice(0, 60) : tasks),
+		[tasks],
+	)
+	const { groups, toggleExpand, toggleForkExpand } = useGroupedTasks(
+		recentSubset,
+		searchQuery,
+		ext?.currentTaskItem?.id,
+	)
 	const handleToggleForkExpand = toggleForkExpand ?? toggleExpand
 	const { t } = useAppTranslation()
 

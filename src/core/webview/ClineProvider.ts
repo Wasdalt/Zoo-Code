@@ -982,6 +982,35 @@ export class ClineProvider
 
 	private async postTabSwitchStateToWebview(taskId?: string): Promise<void> {
 		this._postStateToWebviewThrottled?.cancel?.()
+		const pendingChanges = taskId ? PendingChangesManager.getInstance().getSummaries(taskId) : []
+
+		if (typeof this.contextProxy?.getValues === "function" && typeof this.postMessageToWebview === "function") {
+			const currentTask = this.getCurrentTask()
+			const currentTaskId = currentTask?.taskId
+			const stateValues = this.contextProxy.getValues()
+			const clineMessagesSeq = ++this.clineMessagesSeq
+			const currentTaskItem = currentTaskId ? this.taskHistoryStore?.get(currentTaskId) : undefined
+
+			await this.postMessageToWebview({
+				type: "sessionSwitched",
+				state: {
+					currentTaskId,
+					currentTaskItem,
+					clineMessages: currentTask?.clineMessages || [],
+					clineMessagesSeq,
+					currentTaskTodos: currentTask?.todoList || [],
+					messageQueue: currentTask?.messageQueueService?.messages ?? [],
+					sessionTabs: this.getSessionTabs(),
+					mode: currentTask?.taskMode || stateValues.mode || defaultModeSlug,
+					currentApiConfigName: currentTask
+						? currentTask.taskApiConfigName || stateValues.currentApiConfigName
+						: stateValues.currentApiConfigName,
+				},
+				pendingChanges,
+			})
+			return
+		}
+
 		const statePush =
 			typeof this.postStateToWebviewWithoutTaskHistory === "function"
 				? this.postStateToWebviewWithoutTaskHistory()
@@ -990,7 +1019,7 @@ export class ClineProvider
 			typeof this.postMessageToWebview === "function"
 				? this.postMessageToWebview({
 						type: "pendingChanges",
-						pendingChanges: taskId ? PendingChangesManager.getInstance().getSummaries(taskId) : [],
+						pendingChanges,
 					})
 				: Promise.resolve()
 		await Promise.all([statePush, pendingChangesPush])
@@ -1952,7 +1981,9 @@ export class ClineProvider
 				historyItem.mode = defaultModeSlug
 			}
 
-			await this.updateGlobalState("mode", historyItem.mode)
+			if (this.getGlobalState?.("mode") !== historyItem.mode) {
+				await this.updateGlobalState("mode", historyItem.mode)
+			}
 
 			// Load the saved API config for the restored mode if it exists.
 			// Skip mode-based profile activation if historyItem.apiConfigName exists,
@@ -2001,7 +2032,7 @@ export class ClineProvider
 		// If the history item has a saved API config name (provider profile), restore it.
 		// This overrides any mode-based config restoration above, because the task's
 		// specific provider profile takes precedence over mode defaults.
-		if (historyItem.apiConfigName) {
+		if (historyItem.apiConfigName && historyItem.apiConfigName !== this.getGlobalState?.("currentApiConfigName")) {
 			const listApiConfig = await this.providerSettingsManager.listConfig()
 			// Keep global state/UI in sync with latest profiles for parity with mode restoration above.
 			await this.updateGlobalState("listApiConfigMeta", listApiConfig)
@@ -2016,6 +2047,7 @@ export class ClineProvider
 								persistModeConfig: false,
 								persistTaskHistory: false,
 								expectedCurrentTaskId: historyItem.id,
+								skipWebviewStatePush: true,
 							},
 						)
 					}
@@ -2924,6 +2956,7 @@ export class ClineProvider
 			skipCurrentTaskRebuild?: boolean
 			/** Rebuild and sticky-write only when this task is still current. */
 			expectedCurrentTaskId?: string
+			skipWebviewStatePush?: boolean
 		},
 	) {
 		return this.enqueueProviderProfileMutation((signal) =>
@@ -2938,6 +2971,7 @@ export class ClineProvider
 			persistTaskHistory?: boolean
 			skipCurrentTaskRebuild?: boolean
 			expectedCurrentTaskId?: string
+			skipWebviewStatePush?: boolean
 		},
 		signal?: AbortSignal,
 	): Promise<void> {
@@ -2948,6 +2982,7 @@ export class ClineProvider
 		const persistModeConfig = options?.persistModeConfig ?? true
 		const persistTaskHistory = options?.persistTaskHistory ?? true
 		const skipCurrentTaskRebuild = options?.skipCurrentTaskRebuild ?? false
+		const skipWebviewStatePush = options?.skipWebviewStatePush ?? false
 
 		if (!skipCurrentTaskRebuild) {
 			// See `upsertProviderProfile` for a description of what this is doing.
@@ -2981,7 +3016,7 @@ export class ClineProvider
 			})
 		}
 
-		if (!skipCurrentTaskRebuild) {
+		if (!skipCurrentTaskRebuild && !skipWebviewStatePush) {
 			if (options?.expectedCurrentTaskId) {
 				await this.postStateToWebviewWithoutTaskHistory()
 			} else {

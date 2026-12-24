@@ -184,6 +184,7 @@ export interface ExtensionStateContextType extends ExtensionState {
 	skills?: SkillMetadata[]
 	rules: RuleMetadata[]
 	pendingChanges: PendingFileChangeSummary[]
+	switchSessionOptimistically: (taskId?: string) => void
 }
 
 export const ExtensionStateContext = createContext<ExtensionStateContextType | undefined>(undefined)
@@ -377,6 +378,20 @@ export const ExtensionStateContextProvider: React.FC<{
 	const messagesRef = useRef(initialState?.clineMessages ?? [])
 	const currentTaskIdRef = useRef(initialState?.currentTaskId)
 	const clineMessagesSeqRef = useRef(initialState?.clineMessagesSeq)
+	const sessionCacheRef = useRef(
+		new Map<
+			string,
+			{
+				currentTaskItem?: ExtensionState["currentTaskItem"]
+				clineMessages: ClineMessage[]
+				currentTaskTodos: TodoItem[]
+				messageQueue: NonNullable<ExtensionState["messageQueue"]>
+				mode?: ExtensionState["mode"]
+				currentApiConfigName?: string
+				pendingChanges: PendingFileChangeSummary[]
+			}
+		>(),
+	)
 
 	const [state, setState] = useState<ExtensionState>(() => {
 		const mergedState = mergeExtensionState(createInitialExtensionState(), initialState ?? {})
@@ -489,6 +504,26 @@ export const ExtensionStateContextProvider: React.FC<{
 						historyCache.intern(newState.currentTaskItem)
 					}
 					setState((prevState) => mergeExtensionState(prevState, newState))
+					if (newState.sessionTabs) {
+						const liveIds = new Set(newState.sessionTabs.map((t) => t.taskId))
+						for (const cachedId of sessionCacheRef.current.keys()) {
+							if (!liveIds.has(cachedId)) {
+								sessionCacheRef.current.delete(cachedId)
+							}
+						}
+					}
+					const effectiveTaskId = newState.currentTaskId ?? currentTaskIdRef.current
+					if (effectiveTaskId && !staleMessages && newState.clineMessages) {
+						sessionCacheRef.current.set(effectiveTaskId, {
+							currentTaskItem: newState.currentTaskItem,
+							clineMessages: newState.clineMessages,
+							currentTaskTodos: newState.currentTaskTodos ?? [],
+							messageQueue: newState.messageQueue ?? [],
+							mode: newState.mode,
+							currentApiConfigName: newState.currentApiConfigName,
+							pendingChanges: [],
+						})
+					}
 					setShowWelcome(!checkExistKey(newState.apiConfiguration, newState.zooCodeIsAuthenticated))
 					setDidHydrateState(true)
 					recordDiagnosticsHydration(true)
@@ -519,6 +554,73 @@ export const ExtensionStateContextProvider: React.FC<{
 					if (newState.marketplaceInstalledMetadata !== undefined) {
 						setMarketplaceInstalledMetadata(newState.marketplaceInstalledMetadata)
 					}
+					break
+				}
+				case "sessionSwitched": {
+					const incoming = message.state ?? {}
+					const staleMessages = messagesAreStale(incoming, clineMessagesSeqRef.current)
+					if (staleMessages) {
+						break
+					}
+					if (
+						incoming.clineMessagesSeq !== undefined &&
+						(clineMessagesSeqRef.current === undefined ||
+							incoming.clineMessagesSeq > clineMessagesSeqRef.current)
+					) {
+						clineMessagesSeqRef.current = incoming.clineMessagesSeq
+					}
+
+					const nextMessages = incoming.clineMessages ?? []
+					const prevMessages = messagesRef.current
+					const sameTask = incoming.currentTaskId === currentTaskIdRef.current
+					const prevLast = prevMessages[prevMessages.length - 1]
+					const nextLast = nextMessages[nextMessages.length - 1]
+					const messagesMatchCache =
+						sameTask &&
+						prevMessages.length === nextMessages.length &&
+						prevLast?.ts === nextLast?.ts &&
+						prevLast?.partial === nextLast?.partial &&
+						prevLast?.text?.length === nextLast?.text?.length
+
+					if (!sameTask) {
+						messageCache.clear()
+						currentTaskIdRef.current = incoming.currentTaskId
+					}
+					const resolvedMessages = messagesMatchCache ? prevMessages : nextMessages
+					if (!messagesMatchCache) {
+						internMessages(nextMessages, sameTask ? prevMessages : [], messageCache)
+						messagesRef.current = nextMessages
+					}
+					if (incoming.currentTaskItem) {
+						historyCache.intern(incoming.currentTaskItem)
+					}
+
+					const nextPending = message.pendingChanges ?? []
+					setPendingChanges(nextPending)
+					if (incoming.currentTaskId) {
+						sessionCacheRef.current.set(incoming.currentTaskId, {
+							currentTaskItem: incoming.currentTaskItem,
+							clineMessages: resolvedMessages,
+							currentTaskTodos: incoming.currentTaskTodos ?? [],
+							messageQueue: incoming.messageQueue ?? [],
+							mode: incoming.mode,
+							currentApiConfigName: incoming.currentApiConfigName,
+							pendingChanges: nextPending,
+						})
+					}
+
+					setState((prevState) => ({
+						...prevState,
+						currentTaskId: incoming.currentTaskId,
+						currentTaskItem: incoming.currentTaskItem,
+						clineMessages: resolvedMessages,
+						clineMessagesSeq: incoming.clineMessagesSeq ?? prevState.clineMessagesSeq,
+						currentTaskTodos: incoming.currentTaskTodos ?? [],
+						messageQueue: incoming.messageQueue ?? [],
+						sessionTabs: incoming.sessionTabs ?? prevState.sessionTabs,
+						mode: incoming.mode ?? prevState.mode,
+						currentApiConfigName: incoming.currentApiConfigName ?? prevState.currentApiConfigName,
+					}))
 					break
 				}
 				case "action": {
@@ -882,6 +984,67 @@ export const ExtensionStateContextProvider: React.FC<{
 			rules,
 			pendingChanges,
 			showWorktreesInHomeScreen: state.showWorktreesInHomeScreen ?? true,
+			switchSessionOptimistically: (taskId?: string) => {
+				if (!taskId) {
+					setPendingChanges([])
+				} else {
+					const cachedTarget = sessionCacheRef.current.get(taskId)
+					if (cachedTarget) {
+						setPendingChanges(cachedTarget.pendingChanges)
+					}
+				}
+				setState((prevState) => {
+					if (prevState.currentTaskId) {
+						sessionCacheRef.current.set(prevState.currentTaskId, {
+							currentTaskItem: prevState.currentTaskItem,
+							clineMessages: prevState.clineMessages,
+							currentTaskTodos: prevState.currentTaskTodos ?? [],
+							messageQueue: prevState.messageQueue ?? [],
+							mode: prevState.mode,
+							currentApiConfigName: prevState.currentApiConfigName,
+							pendingChanges,
+						})
+					}
+					const nextSessionTabs = (prevState.sessionTabs ?? []).map((t) => ({
+						...t,
+						isActive: Boolean(taskId && t.taskId === taskId),
+						hasUnread: taskId && t.taskId === taskId ? false : t.hasUnread,
+					}))
+					if (!taskId) {
+						currentTaskIdRef.current = undefined
+						messagesRef.current = []
+						return {
+							...prevState,
+							currentTaskId: undefined,
+							currentTaskItem: undefined,
+							clineMessages: [],
+							currentTaskTodos: [],
+							messageQueue: [],
+							sessionTabs: nextSessionTabs,
+						}
+					}
+					const cached = sessionCacheRef.current.get(taskId)
+					if (!cached) {
+						return {
+							...prevState,
+							sessionTabs: nextSessionTabs,
+						}
+					}
+					currentTaskIdRef.current = taskId
+					messagesRef.current = cached.clineMessages
+					return {
+						...prevState,
+						currentTaskId: taskId,
+						currentTaskItem: cached.currentTaskItem,
+						clineMessages: cached.clineMessages,
+						currentTaskTodos: cached.currentTaskTodos,
+						messageQueue: cached.messageQueue,
+						mode: cached.mode ?? prevState.mode,
+						currentApiConfigName: cached.currentApiConfigName ?? prevState.currentApiConfigName,
+						sessionTabs: nextSessionTabs,
+					}
+				})
+			},
 			...setters,
 		}),
 		[

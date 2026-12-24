@@ -183,6 +183,7 @@ export interface ExtensionMessage {
 		| "fileContent"
 		| "originalContent"
 		| "pendingChanges"
+		| "sessionSwitched"
 		| "rooHistoryImportProgress"
 		| "themeFixtureProbeRequest"
 		| "diagnosticsRequest"
