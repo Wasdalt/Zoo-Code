@@ -79,7 +79,8 @@ describe("getToolUseGuidelinesSection", () => {
 		expect(guidelines).not.toContain("instead of spawning subagents")
 
 		const withSubagents = getToolUseGuidelinesSection(policyFor(["read_file", "run_subagents"]))
-		expect(withSubagents).toContain("instead of spawning subagents")
+		expect(withSubagents).toContain("use `run_subagents` for genuinely independent tracks")
+		expect(withSubagents).not.toContain("instead of spawning subagents")
 
 		const withDiff = getToolUseGuidelinesSection(policyFor(["read_file", "apply_diff"]))
 		expect(withDiff).toContain("one `apply_diff` call")
