@@ -5189,18 +5189,21 @@ export class ClineProvider
 	}
 
 	private async cancelTaskInternal(task: Task): Promise<void> {
-		let historyItem: HistoryItem | undefined
-		try {
-			const history = await this.getTaskWithId(task.taskId)
-			historyItem = history.historyItem
-		} catch (error) {
-			// During task startup there is a short window where currentTask exists
-			// but task history has not been persisted yet. Cancelling should still
-			// abort safely; we just skip post-cancel rehydration in that case.
-			if (error instanceof Error && error.message === "Task not found") {
-				this.log(`[cancelTask] task history missing for ${task.taskId}; skipping rehydrate`)
-			} else {
-				throw error
+		let historyItem: HistoryItem | undefined =
+			typeof this.getTaskHistoryItem === "function" ? this.getTaskHistoryItem(task.taskId) : undefined
+		if (!historyItem) {
+			try {
+				const history = await this.getTaskWithId(task.taskId)
+				historyItem = history.historyItem
+			} catch (error) {
+				// During task startup there is a short window where currentTask exists
+				// but task history has not been persisted yet. Cancelling should still
+				// abort safely; we just skip post-cancel rehydration in that case.
+				if (error instanceof Error && error.message === "Task not found") {
+					this.log(`[cancelTask] task history missing for ${task.taskId}; skipping rehydrate`)
+				} else {
+					throw error
+				}
 			}
 		}
 

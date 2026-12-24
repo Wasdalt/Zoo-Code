@@ -373,10 +373,14 @@ export function groupChatSteps(
 		const hasOnlyBookkeeping = buffer.every((m) => m.type === "say" && m.say === "api_req_started")
 
 		if (hasOnlyBookkeeping) {
-			for (const msg of buffer) {
-				// Keep an active in-flight spinner at the tail or failed/cancelled rows;
-				// drop silent completed API Request rows so "$0.00xx" headers don't spam the feed.
-				if (!isSilentApiReqBookkeeping(msg) || (isEndOfList && options.isStreaming)) {
+			for (let idx = 0; idx < buffer.length; idx++) {
+				const msg = buffer[idx]
+				const isTailBookkeeping = isEndOfList && idx === buffer.length - 1
+				// Keep an active in-flight spinner, failed/cancelled rows, or a tail row waiting on Retry.
+				if (
+					!isSilentApiReqBookkeeping(msg) ||
+					(isTailBookkeeping && (options.isStreaming || options.hasPendingApproval))
+				) {
 					result.push(msg)
 				}
 			}

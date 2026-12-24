@@ -317,6 +317,20 @@ describe("stepGrouping", () => {
 		expect(result.map((item) => ("kind" in item ? item.kind : item.say))).toEqual(["task", "text"])
 	})
 
+	it("keeps tail api_req_started row when waiting on retry approval (api_req_failed)", () => {
+		const result = groupChatSteps(
+			[
+				msg({ ts: 1000, say: "user_feedback", text: "Check agent" }),
+				msg({ ts: 2000, say: "api_req_started", text: JSON.stringify({}) }),
+			],
+			{ isStreaming: false, hasPendingApproval: true },
+		)
+		expect(result.map((item) => ("kind" in item ? item.kind : item.say))).toEqual([
+			"user_feedback",
+			"api_req_started",
+		])
+	})
+
 	it("wraps even a single command or file-edit step in StepGroupItem immediately", () => {
 		const singleCmd = groupChatSteps(
 			[

@@ -99,13 +99,13 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 					data-testid="session-tab-new"
 					onClick={handleNewTab}
 					className={cn(
-						"inline-flex items-center gap-1.5 h-7 px-2.5 shrink-0 rounded-lg border text-[12px] leading-none transition-colors cursor-pointer focus:outline-none",
+						"inline-flex items-center gap-1.5 h-[30px] px-2.5 shrink-0 rounded-lg border text-[12px] leading-[1.35] transition-colors cursor-pointer focus:outline-none",
 						isNewSessionActive
 							? "bg-vscode-input-background text-vscode-foreground font-medium border-vscode-focusBorder/70 shadow-sm"
 							: "bg-vscode-foreground/[0.04] text-vscode-descriptionForeground border-vscode-panel-border/40 hover:bg-vscode-foreground/[0.08] hover:text-vscode-foreground hover:border-vscode-panel-border/70",
 					)}>
 					<Plus className="size-3.5 shrink-0 opacity-80" />
-					<span className="truncate">{t("chat:sessionTabs.newTabTitle")}</span>
+					<span className="truncate py-0.5 leading-[1.35]">{t("chat:sessionTabs.newTabTitle")}</span>
 				</button>
 
 				{sessionTabs.map((tab) => {
@@ -116,7 +116,7 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 							key={tab.taskId}
 							role="presentation"
 							className={cn(
-								"group relative flex items-center max-w-[190px] min-w-[84px] h-7 shrink-0 rounded-lg border transition-colors",
+								"group relative flex items-center max-w-[190px] min-w-[84px] h-[30px] shrink-0 rounded-lg border transition-colors",
 								tab.isActive
 									? "bg-vscode-input-background text-vscode-foreground border-vscode-focusBorder/70 shadow-sm"
 									: "bg-vscode-foreground/[0.04] text-vscode-descriptionForeground border-vscode-panel-border/40 hover:bg-vscode-foreground/[0.08] hover:text-vscode-foreground hover:border-vscode-panel-border/70",
@@ -134,9 +134,11 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 										handleCloseTab(tab.taskId)
 									}
 								}}
-								className="flex items-center gap-1.5 min-w-0 flex-1 h-full pl-2.5 pr-6 text-[12px] leading-none text-left cursor-pointer focus:outline-none">
+								className="flex items-center gap-1.5 min-w-0 flex-1 h-full pl-2.5 pr-6 text-[12px] leading-[1.35] text-left cursor-pointer focus:outline-none">
 								<StatusIndicator status={tab.status} />
-								<span className={cn("truncate", tab.isActive && "font-medium")}>{displayTitle}</span>
+								<span className={cn("truncate py-0.5 leading-[1.35]", tab.isActive && "font-medium")}>
+									{displayTitle}
+								</span>
 								{tab.hasUnread && !tab.isActive && (
 									<span
 										data-testid={`session-tab-unread-${tab.taskId}`}
@@ -172,7 +174,7 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 				data-testid="session-tab-history"
 				onClick={handleOpenHistory}
 				className={cn(
-					"flex items-center justify-center size-7 shrink-0 rounded-lg border border-vscode-panel-border/40 bg-vscode-foreground/[0.04] text-vscode-descriptionForeground hover:text-vscode-foreground transition-colors cursor-pointer",
+					"flex items-center justify-center size-[30px] shrink-0 rounded-lg border border-vscode-panel-border/40 bg-vscode-foreground/[0.04] text-vscode-descriptionForeground hover:text-vscode-foreground transition-colors cursor-pointer",
 					enabledChatControlClassName,
 				)}>
 				<List className="size-3.5" />
