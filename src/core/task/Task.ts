@@ -495,6 +495,8 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	/** Handlers replaced during in-flight work; disposed when that work settles, or with the task. */
 	private retiredApis = new Set<ApiHandler>()
 	private rateLimitClock: RateLimitClock
+	/** MCP hub wait is a one-time startup cost; don't re-block every turn while it connects. */
+	private hasWaitedForMcp = false
 	private autoApprovalHandler: AutoApprovalHandler
 
 	toolRepetitionDetector: ToolRepetitionDetector
@@ -5956,10 +5958,15 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				throw new Error("Failed to get MCP hub from server manager")
 			}
 
-			// Wait for MCP servers to be connected before generating system prompt
-			await pWaitFor(() => !mcpHub!.isConnecting, { timeout: 10_000 }).catch(() => {
-				console.error("MCP servers failed to connect in time")
-			})
+			// Wait for MCP servers only once per task: this is a startup cost, and
+			// re-blocking every turn for up to 10s while a server connects added a
+			// full timeout to every request of a slow-connecting task.
+			if (!this.hasWaitedForMcp) {
+				this.hasWaitedForMcp = true
+				await pWaitFor(() => !mcpHub!.isConnecting, { timeout: 10_000 }).catch(() => {
+					console.error("MCP servers failed to connect in time")
+				})
+			}
 		}
 
 		const rooIgnoreInstructions = this.rooIgnoreController?.getInstructions()
@@ -6917,7 +6924,9 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	private async backoffAndAnnounce(retryAttempt: number, error: any): Promise<void> {
 		try {
 			const state = await this.providerRef.deref()?.getState()
-			const baseDelay = state?.requestDelaySeconds || DEFAULT_RETRY_DELAY_SECONDS
+			// `??`, not `||`: an explicit requestDelaySeconds of 0 means "no delay"
+			// and must be honored instead of falling back to the default.
+			const baseDelay = state?.requestDelaySeconds ?? DEFAULT_RETRY_DELAY_SECONDS
 
 			let exponentialDelay = Math.min(
 				Math.ceil(baseDelay * Math.pow(2, retryAttempt)),
@@ -6931,6 +6940,36 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			if (lastRequestTime && rateLimit > 0) {
 				const elapsed = performance.now() - lastRequestTime
 				rateLimitDelay = Math.ceil(Math.min(rateLimit, Math.max(0, rateLimit * 1000 - elapsed) / 1000))
+			}
+
+			// Honor a server-provided Retry-After (seconds or HTTP-date, or the
+			// millisecond variant) when present: it is more accurate than our
+			// exponential guess and avoids both too-early retries (another 429)
+			// and needlessly long waits. Capped like the exponential backoff.
+			const retryAfterHeader = (name: string): string | null | undefined => {
+				const headers = error?.headers
+				if (!headers) {
+					return undefined
+				}
+				if (typeof headers.get === "function") {
+					return headers.get(name)
+				}
+				return headers[name] ?? headers[name.toLowerCase()]
+			}
+			const retryAfterMs = Number(retryAfterHeader("retry-after-ms"))
+			if (Number.isFinite(retryAfterMs) && retryAfterMs > 0) {
+				exponentialDelay = Math.min(Math.ceil(retryAfterMs / 1000), MAX_EXPONENTIAL_BACKOFF_SECONDS)
+			} else {
+				const retryAfter = retryAfterHeader("retry-after")
+				if (retryAfter) {
+					const retryAfterSeconds = Number(retryAfter)
+					const parsed = Number.isFinite(retryAfterSeconds)
+						? retryAfterSeconds
+						: Math.ceil((Date.parse(retryAfter) - Date.now()) / 1000)
+					if (Number.isFinite(parsed) && parsed > 0) {
+						exponentialDelay = Math.min(Math.ceil(parsed), MAX_EXPONENTIAL_BACKOFF_SECONDS)
+					}
+				}
 			}
 
 			// Prefer RetryInfo on 429 if present

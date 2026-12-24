@@ -3,8 +3,6 @@ import { DEFAULT_MAX_WORKSPACE_FILES } from "@roo-code/types"
 import os from "os"
 
 import * as vscode from "vscode"
-import pWaitFor from "p-wait-for"
-import delay from "delay"
 
 import { formatLanguage } from "../../shared/language"
 import { getApiMetrics } from "../../shared/getApiMetrics"
@@ -74,18 +72,10 @@ export async function getEnvironmentDetails(cline: Task, includeFileDetails: boo
 		...TerminalRegistry.getBackgroundTerminals(false),
 	]
 
-	// Only wait on active task terminals, never long-lived background servers/watchers.
-	if (taskBusyTerminals.length > 0) {
-		if (cline.didEditFile) {
-			await delay(300) // Delay after saving file to let terminals catch up.
-		}
-
-		// Wait for terminals to cool down.
-		await pWaitFor(() => taskBusyTerminals.every((t) => !TerminalRegistry.isProcessHot(t.id)), {
-			interval: 100,
-			timeout: 2_000,
-		}).catch(() => {})
-	}
+	// Snapshot terminal output as-is: no fixed post-edit sleep and no up-to-2s
+	// "cool down" wait on every request. Stale-by-a-tick output is corrected on
+	// the next turn, whereas the artificial delay taxed every turn with a busy
+	// terminal. Background servers/watchers are never waited on (unchanged).
 
 	// Reset, this lets us know when to wait for saved files to update terminals.
 	cline.didEditFile = false

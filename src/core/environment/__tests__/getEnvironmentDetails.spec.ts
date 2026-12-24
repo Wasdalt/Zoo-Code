@@ -244,9 +244,10 @@ describe("getEnvironmentDetails", () => {
 
 		mockCline.didEditFile = true
 		await getEnvironmentDetails(mockCline as Task)
-		expect(vi.mocked(delay)).toHaveBeenCalledWith(300)
-
-		expect(vi.mocked(pWaitFor)).toHaveBeenCalled()
+		// No fixed post-edit sleep and no "cool down" wait: terminal output is
+		// snapshotted as-is so busy terminals don't tax every turn with delays.
+		expect(vi.mocked(delay)).not.toHaveBeenCalled()
+		expect(vi.mocked(pWaitFor)).not.toHaveBeenCalled()
 	})
 
 	it("should include inactive terminals with output", async () => {
