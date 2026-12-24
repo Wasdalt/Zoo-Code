@@ -575,7 +575,7 @@ export type ExtensionState = Pick<
 	sessionTabs?: SessionTabInfo[]
 }
 
-export type SessionTabStatus = "running" | "waiting" | "completed" | "idle" | "draft"
+export type SessionTabStatus = "running" | "waiting" | "error" | "completed" | "idle" | "draft"
 
 export interface SessionTabInfo {
 	taskId: string

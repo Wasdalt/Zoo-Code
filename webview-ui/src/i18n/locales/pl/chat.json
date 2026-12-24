@@ -820,7 +820,8 @@
 		"unread": "Updated in background",
 		"statusRunning": "Running",
 		"statusWaiting": "Waiting for input",
-		"statusCompleted": "Completed",
+		"statusError": "Error",
+		"statusCompleted": "Ready",
 		"statusDraft": "Draft",
 		"statusIdle": "Idle"
 	}

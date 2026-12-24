@@ -1,23 +1,11 @@
 import React, { memo, useEffect, useMemo, useState } from "react"
-import {
-	Bot,
-	Brain,
-	ChevronRight,
-	FileSearch,
-	Globe,
-	ListChecks,
-	Loader2,
-	Pencil,
-	Plug,
-	Search,
-	Terminal,
-	type LucideIcon,
-} from "lucide-react"
+import { Bot, Brain, ChevronRight, FileSearch, Globe, ListChecks, Pencil, Plug, Search, Terminal } from "lucide-react"
 import type { ClineMessage } from "@roo-code/types"
 
 import { cn } from "@src/lib/utils"
 import { useAppTranslation } from "@src/i18n/TranslationContext"
 import { StepGroupScopeProvider, useChatExpansion } from "./ChatExpansionContext"
+import { StatusSpinner } from "./StatusSpinner"
 import {
 	countMeaningfulSteps,
 	inferLatestStepCategory,
@@ -28,7 +16,7 @@ import {
 } from "@src/utils/stepGrouping"
 
 /** AGY-style phase icon per inferred step category. */
-const CATEGORY_ICON: Record<StepActionCategory, LucideIcon> = {
+const CATEGORY_ICON: Record<StepActionCategory, React.ComponentType<{ className?: string }>> = {
 	readingFiles: FileSearch,
 	editingFiles: Pencil,
 	searchingCode: Search,
@@ -38,7 +26,7 @@ const CATEGORY_ICON: Record<StepActionCategory, LucideIcon> = {
 	delegating: Bot,
 	thinking: Brain,
 	updatingPlan: ListChecks,
-	working: Loader2,
+	working: StatusSpinner,
 }
 
 interface StepGroupRowProps {
@@ -165,12 +153,12 @@ export const StepGroupRow: React.FC<StepGroupRowProps> = memo(
 							)}
 							aria-hidden="true">
 							<PhaseIcon
-								className={cn("size-3.5", group.isActive && category === "working" && "animate-spin")}
+								className={cn("size-3.5", category === "working" && !group.isActive && "animate-none")}
 							/>
 						</span>
 						<span className="min-w-0 flex-1 truncate">{summaryText}</span>
 						{group.isActive && category !== "working" && (
-							<Loader2 className="size-3.5 shrink-0 animate-spin text-vscode-focusBorder" />
+							<StatusSpinner className="size-3.5 text-vscode-focusBorder" />
 						)}
 						<ChevronRight
 							className={cn(

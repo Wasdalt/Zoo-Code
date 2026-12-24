@@ -34,9 +34,10 @@
 		"untitled": "Новая задача",
 		"closeTab": "Закрыть {{title}}",
 		"unread": "Обновлено в фоне",
-		"statusRunning": "Выполняется",
+		"statusRunning": "В работе",
 		"statusWaiting": "Ждёт ответа",
-		"statusCompleted": "Завершена",
+		"statusError": "Ошибка",
+		"statusCompleted": "Готов",
 		"statusDraft": "Черновик",
 		"statusIdle": "Ожидание"
 	},

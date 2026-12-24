@@ -1,21 +1,11 @@
 import { memo, useState } from "react"
-import {
-	Ban,
-	Bot,
-	CheckCircle2,
-	ChevronRight,
-	Clock,
-	GitBranch,
-	GitMerge,
-	Loader2,
-	Trash2,
-	XCircle,
-} from "lucide-react"
+import { Ban, Bot, CheckCircle2, ChevronRight, Clock, GitBranch, GitMerge, Trash2, XCircle } from "lucide-react"
 
 import type { SubagentItemState } from "@roo-code/types"
 import { useAppTranslation } from "@src/i18n/TranslationContext"
 import { vscode } from "@src/utils/vscode"
 import { cn } from "@/lib/utils"
+import { StatusSpinner } from "./StatusSpinner"
 
 interface SubagentGroupCardProps {
 	subagents?: SubagentItemState[]
@@ -25,7 +15,7 @@ interface SubagentGroupCardProps {
 function renderStatusIcon(status: SubagentItemState["status"]) {
 	switch (status) {
 		case "running":
-			return <Loader2 className="size-3.5 shrink-0 animate-spin text-vscode-textLink-foreground" />
+			return <StatusSpinner className="size-3.5 text-vscode-textLink-foreground" />
 		case "completed":
 			return <CheckCircle2 className="size-3.5 shrink-0 text-vscode-charts-green" />
 		case "failed":

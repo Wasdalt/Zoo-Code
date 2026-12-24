@@ -631,7 +631,9 @@ export class ClineProvider
 				if (instance.abortReason === "user_cancelled") {
 					this.taskTitleService.cancel(instance.taskId, "user")
 				}
-				if (this.sessionStatusByTaskId.get(instance.taskId) === "running") {
+				if (instance.abortReason !== "user_cancelled" && this.hasTaskErrorState(instance)) {
+					this.setSessionStatus(instance.taskId, "error", true)
+				} else if (this.sessionStatusByTaskId.get(instance.taskId) === "running") {
 					this.setSessionStatus(instance.taskId, "idle")
 				}
 				this.emit(RooCodeEventName.TaskAborted, instance.taskId)
@@ -646,15 +648,28 @@ export class ClineProvider
 				this.emit(RooCodeEventName.TaskActive, taskId)
 			}
 			const onTaskInteractive = (taskId: string) => {
-				this.setSessionStatus(taskId, "waiting", true)
+				const status: SessionTabStatus = this.isErrorAsk(instance.interactiveAsk?.ask) ? "error" : "waiting"
+				this.setSessionStatus(taskId, status, true)
 				this.emit(RooCodeEventName.TaskInteractive, taskId)
 			}
 			const onTaskResumable = (taskId: string) => {
-				this.setSessionStatus(taskId, "idle")
+				if (this.hasTaskErrorState(instance)) {
+					this.setSessionStatus(taskId, "error")
+				} else if (this.hasTaskCompletedState(instance)) {
+					this.setSessionStatus(taskId, "completed")
+				} else {
+					this.setSessionStatus(taskId, "idle")
+				}
 				this.emit(RooCodeEventName.TaskResumable, taskId)
 			}
 			const onTaskIdle = (taskId: string) => {
-				this.setSessionStatus(taskId, "idle")
+				if (this.hasTaskErrorState(instance)) {
+					this.setSessionStatus(taskId, "error")
+				} else if (this.hasTaskCompletedState(instance)) {
+					this.setSessionStatus(taskId, "completed")
+				} else {
+					this.setSessionStatus(taskId, "idle")
+				}
 				this.emit(RooCodeEventName.TaskIdle, taskId)
 			}
 			const onTaskPaused = (taskId: string) => {
@@ -842,15 +857,72 @@ export class ClineProvider
 		}
 	}
 
+	private isErrorAsk(ask?: string): boolean {
+		return ask === "api_req_failed" || ask === "mistake_limit_reached"
+	}
+
+	private hasTaskErrorState(task: Task): boolean {
+		if (this.isErrorAsk(task.interactiveAsk?.ask)) {
+			return true
+		}
+		const messages = task.clineMessages
+		if (!messages || messages.length === 0) {
+			return false
+		}
+		for (let i = messages.length - 1; i >= 0; i--) {
+			const msg = messages[i]
+			if (msg.say === "completion_result" || msg.ask === "completion_result") {
+				return false
+			}
+			if (msg.say === "error" || (msg.type === "ask" && this.isErrorAsk(msg.ask) && !msg.isAnswered)) {
+				return true
+			}
+			if (msg.type === "say" && msg.say === "user_feedback") {
+				return false
+			}
+		}
+		return false
+	}
+
+	private hasTaskCompletedState(task: Task): boolean {
+		if (task.idleAsk?.ask === "resume_completed_task" || task.resumableAsk?.ask === "resume_completed_task") {
+			return true
+		}
+		const messages = task.clineMessages
+		if (!messages || messages.length === 0) {
+			return false
+		}
+		for (let i = messages.length - 1; i >= 0; i--) {
+			const msg = messages[i]
+			if (
+				msg.say === "completion_result" ||
+				msg.ask === "completion_result" ||
+				msg.ask === "resume_completed_task"
+			) {
+				return true
+			}
+			if (msg.say === "api_req_started" || msg.say === "user_feedback") {
+				return false
+			}
+		}
+		return false
+	}
+
 	private getSessionStatus(task: Task): SessionTabStatus {
 		const tracked = this.sessionStatusByTaskId.get(task.taskId)
-		if (tracked) {
+		if (tracked && tracked !== "idle") {
 			return tracked
+		}
+		if (this.hasTaskErrorState(task)) {
+			return "error"
 		}
 		if (task.interactiveAsk) {
 			return "waiting"
 		}
-		return "idle"
+		if (this.hasTaskCompletedState(task)) {
+			return "completed"
+		}
+		return tracked ?? "idle"
 	}
 
 	private getSessionTabs(): SessionTabInfo[] {

@@ -1,10 +1,11 @@
 import React, { memo, useMemo, useState } from "react"
-import { CheckCircle2, ChevronDown, ChevronRight, Circle, Loader2 } from "lucide-react"
+import { CheckCircle2, ChevronDown, ChevronRight, Circle } from "lucide-react"
 import type { TodoItem } from "@roo-code/types"
 
 import { cn } from "@src/lib/utils"
 import { useAppTranslation } from "@src/i18n/TranslationContext"
 import { useChatExpansion } from "./ChatExpansionContext"
+import { StatusSpinner } from "./StatusSpinner"
 
 interface LiveTodoChecklistProps {
 	todos?: TodoItem[]
@@ -60,7 +61,7 @@ export const LiveTodoChecklist: React.FC<LiveTodoChecklistProps> = memo(({ todos
 					{allDone ? (
 						<CheckCircle2 className="size-3.5 shrink-0 text-vscode-charts-green" />
 					) : showActivity ? (
-						<Loader2 className="size-3.5 shrink-0 animate-spin text-vscode-focusBorder" />
+						<StatusSpinner className="size-3.5 text-vscode-focusBorder" />
 					) : (
 						<Circle className="size-3.5 shrink-0 text-vscode-descriptionForeground opacity-60" />
 					)}
@@ -91,7 +92,7 @@ export const LiveTodoChecklist: React.FC<LiveTodoChecklistProps> = memo(({ todos
 								{isDone ? (
 									<CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-vscode-charts-green" />
 								) : isInProgress && isActive ? (
-									<Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin text-vscode-focusBorder" />
+									<StatusSpinner className="mt-0.5 size-3.5 text-vscode-focusBorder" />
 								) : (
 									<Circle className="mt-0.5 size-3.5 shrink-0 opacity-45" />
 								)}

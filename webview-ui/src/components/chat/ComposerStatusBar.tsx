@@ -11,7 +11,6 @@ import {
 	FileSearch,
 	Globe,
 	ListChecks,
-	Loader2,
 	Minimize2,
 	PauseCircle,
 	Pencil,
@@ -20,8 +19,8 @@ import {
 	Sparkles,
 	Terminal,
 	XCircle,
-	type LucideIcon,
 } from "lucide-react"
+import { StatusSpinner } from "./StatusSpinner"
 import type {
 	ClineMessage,
 	ClineSayTool,
@@ -56,7 +55,10 @@ export interface ComposerStatusBarProps {
 	isCondensing?: boolean
 }
 
-const CATEGORY_ICON: Record<StepActionCategory, LucideIcon> = {
+const CATEGORY_ICON: Record<
+	StepActionCategory,
+	React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>
+> = {
 	readingFiles: FileSearch,
 	editingFiles: Pencil,
 	searchingCode: Search,
@@ -66,7 +68,7 @@ const CATEGORY_ICON: Record<StepActionCategory, LucideIcon> = {
 	delegating: Bot,
 	thinking: Brain,
 	updatingPlan: ListChecks,
-	working: Loader2,
+	working: StatusSpinner,
 }
 
 interface SubtaskSummary {
@@ -211,7 +213,7 @@ function extractSubagentState(
 function renderSubagentStatusIcon(status: SubagentItemState["status"]) {
 	switch (status) {
 		case "running":
-			return <Loader2 className="size-3 shrink-0 animate-spin text-vscode-textLink-foreground" />
+			return <StatusSpinner className="size-3 text-vscode-textLink-foreground" />
 		case "completed":
 			return <CheckCircle2 className="size-3 shrink-0 text-vscode-charts-green" />
 		case "failed":
@@ -357,8 +359,8 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 							)}>
 							<span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
 								{isTaskRunning ? (
-									<Loader2
-										className="size-3 shrink-0 animate-spin text-vscode-textLink-foreground"
+									<StatusSpinner
+										className="size-3 text-vscode-textLink-foreground"
 										aria-hidden="true"
 									/>
 								) : isWaitingForUserAction ? (
@@ -509,9 +511,10 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 										<ActivityIcon
 											className={cn(
 												"size-3.5 shrink-0 text-vscode-descriptionForeground",
-												isTaskRunning &&
-													activity.category === "working" &&
-													"animate-spin text-vscode-textLink-foreground",
+												activity.category === "working" &&
+													(isTaskRunning
+														? "text-vscode-textLink-foreground"
+														: "animate-none"),
 											)}
 											aria-hidden="true"
 										/>
@@ -654,7 +657,7 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 														{isDone ? (
 															<CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-vscode-charts-green" />
 														) : isInProgress && isTaskRunning ? (
-															<Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin text-vscode-focusBorder" />
+															<StatusSpinner className="mt-0.5 size-3.5 text-vscode-focusBorder" />
 														) : (
 															<Circle className="mt-0.5 size-3.5 shrink-0 opacity-60" />
 														)}

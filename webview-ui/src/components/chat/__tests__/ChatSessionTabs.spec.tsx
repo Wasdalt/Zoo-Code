@@ -25,7 +25,8 @@ vi.mock("@src/i18n/TranslationContext", () => ({
 				"chat:sessionTabs.unread": "Updated in background",
 				"chat:sessionTabs.statusRunning": "Running",
 				"chat:sessionTabs.statusWaiting": "Waiting for input",
-				"chat:sessionTabs.statusCompleted": "Completed",
+				"chat:sessionTabs.statusError": "Error",
+				"chat:sessionTabs.statusCompleted": "Ready",
 				"chat:sessionTabs.statusDraft": "Draft",
 				"chat:sessionTabs.statusIdle": "Idle",
 			}
@@ -48,11 +49,12 @@ describe("ChatSessionTabs", () => {
 		expect(screen.getByTestId("session-tab-history")).toBeInTheDocument()
 	})
 
-	it("renders tabs, status indicators, and unread indicator for background tabs", () => {
+	it("renders tabs, status indicators (running, error, waiting, ready), and unread indicator", () => {
 		const tabs: SessionTabInfo[] = [
 			{ taskId: "t1", title: "Fix login", status: "running", isActive: true, hasUnread: true },
 			{ taskId: "t2", title: "Refactor API", status: "waiting", isActive: false, hasUnread: true },
 			{ taskId: "t3", title: "", status: "completed", isActive: false },
+			{ taskId: "t4", title: "Broken build", status: "error", isActive: false },
 			{ taskId: "__draft__", title: "", status: "draft", isActive: true },
 		]
 
@@ -62,9 +64,11 @@ describe("ChatSessionTabs", () => {
 		expect(screen.getByTestId("session-tab-status-running")).toBeInTheDocument()
 		expect(screen.getByTestId("session-tab-status-waiting")).toBeInTheDocument()
 		expect(screen.getByTestId("session-tab-status-completed")).toBeInTheDocument()
+		expect(screen.getByTestId("session-tab-status-error")).toBeInTheDocument()
 		expect(screen.getByText("Fix login")).toBeInTheDocument()
 		expect(screen.getByText("Refactor API")).toBeInTheDocument()
 		expect(screen.getByText("New task")).toBeInTheDocument()
+		expect(screen.getByText("Broken build")).toBeInTheDocument()
 		expect(screen.queryByTestId("session-tab-unread-t1")).not.toBeInTheDocument()
 		expect(screen.getByTestId("session-tab-unread-t2")).toBeInTheDocument()
 	})
