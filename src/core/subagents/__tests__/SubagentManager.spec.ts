@@ -627,4 +627,189 @@ describe("SubagentManager safety, isolation, and parallel runner", () => {
 			mockBuildApiHandler.mockReset()
 		}
 	})
+
+	it("accumulates split Anthropic-style usage chunks per turn and stops cleanly between turns on token budget", async () => {
+		const listSpy = vi
+			.spyOn(listFilesTool as unknown as { handle: (...args: unknown[]) => Promise<void> }, "handle")
+			.mockImplementation(async (_task, _block, callbacks) => {
+				;(callbacks as ToolCallbacks).pushToolResult("src/")
+			})
+
+		const createMessageMock = vi.fn().mockImplementation(async function* () {
+			yield { type: "text", text: "Partial findings from turn 1." }
+			yield {
+				type: "tool_call",
+				id: "list-budget-1",
+				name: "list_files",
+				arguments: JSON.stringify({ path: "." }),
+			}
+			// message_start: carries input + cache tokens, small initial output
+			yield {
+				type: "usage",
+				inputTokens: 1200,
+				outputTokens: 2,
+				cacheReadTokens: 200,
+				cacheWriteTokens: 0,
+			}
+			// message_delta: carries outputTokens with inputTokens=0 (must NOT overwrite inputTokens)
+			yield {
+				type: "usage",
+				inputTokens: 0,
+				outputTokens: 150,
+			}
+			// final cost chunk: zero tokens with totalCost (must NOT overwrite tokens)
+			yield {
+				type: "usage",
+				inputTokens: 0,
+				outputTokens: 0,
+				totalCost: 0.01,
+			}
+		})
+
+		mockBuildApiHandler.mockReturnValue({
+			getModel: () => ({ id: "claude-sonnet-4-5", info: { contextWindow: 200_000, supportsImages: false } }),
+			createMessage: createMessageMock,
+		})
+
+		const fakeProvider = {
+			getState: vi.fn().mockResolvedValue({
+				apiConfiguration: { apiProvider: providerIdentifiers.anthropic },
+			}),
+			getMcpHub: vi.fn().mockReturnValue(undefined),
+			context: undefined,
+		} as unknown as ClineProvider
+
+		const parentTask = {
+			taskId: "parent-budget-split",
+			cwd: process.cwd(),
+			abort: false,
+			abandoned: false,
+			providerRef: new WeakRef(fakeProvider),
+			apiConfiguration: { apiProvider: providerIdentifiers.anthropic },
+			registerSubagentAbortController: vi.fn(),
+			unregisterSubagentAbortController: vi.fn(),
+			userInputContent: vi.fn(),
+		} as unknown as Task
+
+		try {
+			// Total tokens in turn 1 = 1200 + 2 + 200 + 150 = 1552 >= 1500 budget
+			const states = await runParallelSubagents({
+				briefs: [{ role: "BudgetTester", access: "read_only", prompt: "Inspect project" }],
+				parentTask,
+				maxTurns: 4,
+				maxTokenBudget: 1500,
+			})
+			expect(createMessageMock).toHaveBeenCalledTimes(1)
+			expect(states[0].status).toBe("completed")
+			expect(states[0].turns).toBe(1)
+			expect(states[0].summary).toContain("Partial findings from turn 1.")
+			expect(states[0].summary).toContain("token budget")
+		} finally {
+			listSpy.mockRestore()
+			mockBuildApiHandler.mockReset()
+		}
+	})
+
+	it("preserves prior turn token count across transient retries before first chunk and tolerates zero-usage turns", async () => {
+		const listSpy = vi
+			.spyOn(listFilesTool as unknown as { handle: (...args: unknown[]) => Promise<void> }, "handle")
+			.mockImplementation(async (_task, _block, callbacks) => {
+				;(callbacks as ToolCallbacks).pushToolResult("ok")
+			})
+
+		let callNumber = 0
+		const createMessageMock = vi.fn().mockImplementation(() => {
+			callNumber++
+			if (callNumber === 1) {
+				// Turn 1: emits 600 tokens (< 1000 budget), so loop proceeds
+				return (async function* () {
+					yield {
+						type: "tool_call",
+						id: "list-retry-1",
+						name: "list_files",
+						arguments: JSON.stringify({ path: "." }),
+					}
+					yield { type: "usage", inputTokens: 500, outputTokens: 100 }
+				})()
+			}
+			if (callNumber === 2) {
+				// Turn 2 attempt 1: fails transiently before any chunk
+				const err = Object.assign(new Error("Rate limited"), {
+					status: 429,
+					headers: { "retry-after-ms": "5" },
+				})
+				return {
+					[Symbol.asyncIterator]() {
+						return this
+					},
+					next: () => Promise.reject(err),
+				}
+			}
+			// Turn 2 attempt 2: emits 0 usage -> budget (600 < 1000) not falsely exceeded, turn 3 completes
+			if (callNumber === 3) {
+				return (async function* () {
+					yield {
+						type: "tool_call",
+						id: "list-retry-2",
+						name: "list_files",
+						arguments: JSON.stringify({ path: "src" }),
+					}
+					yield { type: "usage", inputTokens: 0, outputTokens: 0 }
+				})()
+			}
+			// Turn 3: emits another 500 tokens (total = 1100 >= 1000) and calls another tool -> stops before turn 4
+			return (async function* () {
+				yield { type: "text", text: "Turn 3 progress." }
+				yield {
+					type: "tool_call",
+					id: "list-retry-3",
+					name: "list_files",
+					arguments: JSON.stringify({ path: "packages" }),
+				}
+				yield { type: "usage", inputTokens: 400, outputTokens: 100 }
+			})()
+		})
+
+		mockBuildApiHandler.mockReturnValue({
+			getModel: () => ({ id: "deepseek-v4.1-flash", info: { contextWindow: 128_000, supportsImages: false } }),
+			createMessage: createMessageMock,
+		})
+
+		const fakeProvider = {
+			getState: vi.fn().mockResolvedValue({
+				apiConfiguration: { apiProvider: providerIdentifiers.commandCode },
+			}),
+			getMcpHub: vi.fn().mockReturnValue(undefined),
+			context: undefined,
+		} as unknown as ClineProvider
+
+		const parentTask = {
+			taskId: "parent-budget-retry",
+			cwd: process.cwd(),
+			abort: false,
+			abandoned: false,
+			providerRef: new WeakRef(fakeProvider),
+			apiConfiguration: { apiProvider: providerIdentifiers.commandCode },
+			registerSubagentAbortController: vi.fn(),
+			unregisterSubagentAbortController: vi.fn(),
+			userInputContent: vi.fn(),
+		} as unknown as Task
+
+		try {
+			const states = await runParallelSubagents({
+				briefs: [{ role: "BudgetRetryTester", access: "read_only", prompt: "Inspect modules" }],
+				parentTask,
+				maxTurns: 5,
+				maxTokenBudget: 1000,
+			})
+			expect(callNumber).toBe(4)
+			expect(states[0].status).toBe("completed")
+			expect(states[0].turns).toBe(3)
+			expect(states[0].summary).toContain("Turn 3 progress.")
+			expect(states[0].summary).toContain("token budget")
+		} finally {
+			listSpy.mockRestore()
+			mockBuildApiHandler.mockReset()
+		}
+	})
 })

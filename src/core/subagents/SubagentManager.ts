@@ -70,6 +70,7 @@ import type { Task } from "../task/Task"
 const execFileAsync = promisify(execFile)
 
 const SUBAGENT_TIMEOUT_MS = 180_000
+export const DEFAULT_SUBAGENT_TOKEN_BUDGET = 400_000
 const SUBAGENT_MAX_TRANSIENT_RETRIES = 2
 const SUBAGENT_RETRY_BASE_MS = 1_500
 const SUBAGENT_RETRY_MAX_MS = 15_000
@@ -157,6 +158,18 @@ const SUBAGENT_BOARD_TOOL: OpenAI.Chat.ChatCompletionTool = {
 	},
 }
 
+export interface SubagentTurnUsage {
+	inputTokens: number
+	outputTokens: number
+	cacheWriteTokens: number
+	cacheReadTokens: number
+	totalCost?: number
+}
+
+function getTurnTotalTokens(usage: SubagentTurnUsage): number {
+	return usage.inputTokens + usage.outputTokens + usage.cacheWriteTokens + usage.cacheReadTokens
+}
+
 interface SubagentSessionRecord {
 	id: string
 	parentTaskId: string
@@ -169,6 +182,7 @@ interface SubagentSessionRecord {
 	conversation: Anthropic.MessageParam[]
 	stateEntry: SubagentItemState
 	sharedBoard?: SubagentBoardNote[]
+	tokensUsed: number
 }
 
 const subagentSessionsByParent = new Map<string, Map<string, SubagentSessionRecord>>()
@@ -958,6 +972,7 @@ async function consumeModelTurnOnce(
 	reasoningText: string
 	reasoningDetails?: unknown[]
 	toolCalls: ToolUse[]
+	usage: SubagentTurnUsage
 }> {
 	const { firstChunkMs, chunkIdleMs } = getSubagentStreamTimeouts()
 	const stream = api.createMessage(systemPrompt, messages, {
@@ -1004,7 +1019,7 @@ async function consumeModelTurnOnce(
 			}
 			const timer = setTimeout(() => {
 				closeIterator()
-				finishReject(createTimeoutError(api.getModel().id))
+				finishReject(createTimeoutError(api.getModel?.().id ?? "subagent"))
 			}, timeoutMs)
 			pending.then(finishResolve, finishReject)
 			if (abortSignal.aborted) {
@@ -1021,6 +1036,12 @@ async function consumeModelTurnOnce(
 	let assistantText = ""
 	let reasoningText = ""
 	let hasEmittedChunk = false
+	const turnUsage: SubagentTurnUsage = {
+		inputTokens: 0,
+		outputTokens: 0,
+		cacheWriteTokens: 0,
+		cacheReadTokens: 0,
+	}
 
 	const handleStreamEvent = (event: { type: string; id: string; name?: string; delta?: string }) => {
 		if (event.type === "tool_call_start" && event.name) {
@@ -1070,6 +1091,20 @@ async function consumeModelTurnOnce(
 				reasoningText += chunk.text
 			} else if (chunk.type === "text") {
 				assistantText += chunk.text
+			} else if (chunk.type === "usage") {
+				turnUsage.inputTokens += Number.isFinite(chunk.inputTokens) ? Math.max(0, chunk.inputTokens) : 0
+				turnUsage.outputTokens += Number.isFinite(chunk.outputTokens) ? Math.max(0, chunk.outputTokens) : 0
+				turnUsage.cacheWriteTokens +=
+					typeof chunk.cacheWriteTokens === "number" && Number.isFinite(chunk.cacheWriteTokens)
+						? Math.max(0, chunk.cacheWriteTokens)
+						: 0
+				turnUsage.cacheReadTokens +=
+					typeof chunk.cacheReadTokens === "number" && Number.isFinite(chunk.cacheReadTokens)
+						? Math.max(0, chunk.cacheReadTokens)
+						: 0
+				if (typeof chunk.totalCost === "number" && Number.isFinite(chunk.totalCost)) {
+					turnUsage.totalCost = chunk.totalCost
+				}
 			} else if (chunk.type === "tool_call_partial") {
 				const events = NativeToolCallParser.processRawChunk(
 					{
@@ -1117,7 +1152,7 @@ async function consumeModelTurnOnce(
 		api as ApiHandler & { getReasoningDetails?: () => unknown[] | undefined }
 	).getReasoningDetails?.()
 
-	return { assistantText, reasoningText, reasoningDetails, toolCalls }
+	return { assistantText, reasoningText, reasoningDetails, toolCalls, usage: turnUsage }
 }
 
 async function consumeModelTurn(
@@ -1134,6 +1169,7 @@ async function consumeModelTurn(
 	reasoningText: string
 	reasoningDetails?: unknown[]
 	toolCalls: ToolUse[]
+	usage: SubagentTurnUsage
 }> {
 	let lastError: unknown
 	for (let attempt = 0; attempt <= SUBAGENT_MAX_TRANSIENT_RETRIES; attempt++) {
@@ -1179,10 +1215,17 @@ async function runSubagentLoop(params: {
 	record: SubagentSessionRecord
 	parentTask: Task
 	maxTurns: number
+	maxTokenBudget?: number
 	onProgress: () => void
 }): Promise<SubagentItemState> {
-	const { record, parentTask, maxTurns, onProgress } = params
+	const { record, parentTask, maxTurns, maxTokenBudget, onProgress } = params
 	const { stateEntry, sandbox, access, effectiveMode, systemPrompt, conversation } = record
+	const effectiveTokenBudget =
+		typeof maxTokenBudget === "number" && Number.isFinite(maxTokenBudget) && maxTokenBudget > 0
+			? Math.floor(maxTokenBudget)
+			: DEFAULT_SUBAGENT_TOKEN_BUDGET
+	const tokenBudgetLimit = record.tokensUsed + effectiveTokenBudget
+	let lastAssistantText = ""
 
 	const subagentAbort = new AbortController()
 	parentTask.registerSubagentAbortController(subagentAbort)
@@ -1261,7 +1304,7 @@ async function runSubagentLoop(params: {
 				messages: prunedConversation,
 			})
 
-			const { assistantText, reasoningText, reasoningDetails, toolCalls } = await consumeModelTurn(
+			const { assistantText, reasoningText, reasoningDetails, toolCalls, usage } = await consumeModelTurn(
 				api,
 				systemPrompt,
 				prunedConversation,
@@ -1271,6 +1314,10 @@ async function runSubagentLoop(params: {
 				subagentAbort.signal,
 				turnReasoningEffort,
 			)
+			record.tokensUsed += getTurnTotalTokens(usage)
+			if (assistantText.trim()) {
+				lastAssistantText = assistantText.trim()
+			}
 
 			if (subagentAbort.signal.aborted || parentTask.abort || parentTask.abandoned) {
 				stateEntry.status = parentTask.abort || parentTask.abandoned ? "cancelled" : "failed"
@@ -1525,6 +1572,14 @@ async function runSubagentLoop(params: {
 			if (completedByTool) {
 				break
 			}
+
+			if (record.tokensUsed >= tokenBudgetLimit) {
+				stateEntry.summary = lastAssistantText
+					? `${lastAssistantText}\n\n[Stopped: reached subagent token budget (${record.tokensUsed}/${tokenBudgetLimit} tokens) after ${stateEntry.turns} turn(s).]`
+					: `Reached subagent token budget (${record.tokensUsed}/${tokenBudgetLimit} tokens) after ${stateEntry.turns} turn(s) before explicit completion.`
+				stateEntry.status = "completed"
+				break
+			}
 		}
 
 		if (stateEntry.status === "running") {
@@ -1571,6 +1626,7 @@ async function runSingleSubagent(
 	maxTurns: number,
 	onProgress: () => void,
 	sharedBoard?: SubagentBoardNote[],
+	maxTokenBudget?: number,
 ): Promise<SubagentItemState> {
 	if (parentTask.abort || parentTask.abandoned) {
 		stateEntry.status = "cancelled"
@@ -1616,6 +1672,7 @@ async function runSingleSubagent(
 		conversation: [{ role: "user", content: brief.prompt }],
 		stateEntry,
 		sharedBoard,
+		tokensUsed: 0,
 	}
 
 	getOrCreateParentSessionMap(parentTask.taskId).set(stateEntry.id, record)
@@ -1624,6 +1681,7 @@ async function runSingleSubagent(
 		record,
 		parentTask,
 		maxTurns,
+		maxTokenBudget,
 		onProgress,
 	})
 }
@@ -1633,6 +1691,7 @@ export async function continueSubagentSession(options: {
 	subagentId: string
 	message: string
 	maxTurns?: number | null
+	maxTokenBudget?: number
 	onProgress?: (state: SubagentItemState) => void
 }): Promise<SubagentItemState> {
 	const record = subagentSessionsByParent.get(options.parentTask.taskId)?.get(options.subagentId)
@@ -1665,6 +1724,7 @@ export async function continueSubagentSession(options: {
 		record,
 		parentTask: options.parentTask,
 		maxTurns: boundedMaxTurns,
+		maxTokenBudget: options.maxTokenBudget,
 		onProgress: () => options.onProgress?.({ ...record.stateEntry }),
 	})
 }
@@ -1715,9 +1775,10 @@ export async function runParallelSubagents(options: {
 	briefs: SubagentBrief[]
 	parentTask: Task
 	maxTurns?: number | null
+	maxTokenBudget?: number
 	onProgress?: (states: SubagentItemState[]) => void
 }): Promise<SubagentItemState[]> {
-	const { briefs, parentTask, maxTurns, onProgress } = options
+	const { briefs, parentTask, maxTurns, maxTokenBudget, onProgress } = options
 	if (briefs.length === 0 || briefs.length > MAX_PARALLEL_SUBAGENTS) {
 		throw new Error(`run_subagents requires between 1 and ${MAX_PARALLEL_SUBAGENTS} tasks.`)
 	}
@@ -1757,7 +1818,15 @@ export async function runParallelSubagents(options: {
 
 	await Promise.all(
 		briefs.map((brief, idx) =>
-			runSingleSubagent(brief, states[idx], parentTask, boundedMaxTurns, emitProgress, sharedBoard),
+			runSingleSubagent(
+				brief,
+				states[idx],
+				parentTask,
+				boundedMaxTurns,
+				emitProgress,
+				sharedBoard,
+				maxTokenBudget,
+			),
 		),
 	)
 
