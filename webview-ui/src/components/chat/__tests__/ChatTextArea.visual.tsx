@@ -116,3 +116,10 @@ test("keeps all composer menus usable in a narrow Russian sidebar", async ({ mou
 		}
 	}
 })
+
+test("renders the Zoo Pass profile pill", async ({ mount, page }) => {
+	await page.evaluate(() => Object.assign(globalThis, { z: undefined, z$1: undefined }))
+	const component = mountedStory(await mount("chat-text-area", { zooPass: true }))
+	const profile = component.getByRole("button", { name: "Zoo Pass" })
+	await expect(profile).toHaveScreenshot("zoo-pass-profile-pill.png")
+})

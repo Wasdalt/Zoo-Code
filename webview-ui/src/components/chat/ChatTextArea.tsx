@@ -23,7 +23,12 @@ import {
 	Shield,
 } from "lucide-react"
 
-import { DEFAULT_TERMINAL_SANDBOX_ENABLED, type ExtensionMessage, type MentionSegment } from "@roo-code/types"
+import {
+	DEFAULT_TERMINAL_SANDBOX_ENABLED,
+	providerIdentifiers,
+	type ExtensionMessage,
+	type MentionSegment,
+} from "@roo-code/types"
 import { generatedSegments } from "@roo/mentionSegments"
 import { getZooCodeAuthUrl } from "@src/oauth/urls"
 
@@ -1668,7 +1673,11 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 											disabled={selectApiConfigDisabled}
 											title={t("chat:selectProfile")}
 											onChange={handleApiConfigChange}
-											triggerClassName={COMPOSER_MENU_BUTTON}
+											triggerClassName={cn(
+												COMPOSER_MENU_BUTTON,
+												apiConfiguration?.apiProvider === providerIdentifiers.zooPass &&
+													"bg-zoo-volt/15 border-zoo-volt/60 hover:border-zoo-volt",
+											)}
 											alwaysShowName
 											listApiConfigMeta={listApiConfigMeta || []}
 											pinnedApiConfigs={pinnedApiConfigs}
@@ -1716,7 +1725,12 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 									disabled={selectApiConfigDisabled}
 									title={t("chat:selectProfile")}
 									onChange={handleApiConfigChange}
-									triggerClassName={cn(COMPOSER_TRIGGER, "max-w-24 shrink-0")}
+									triggerClassName={cn(
+										COMPOSER_TRIGGER,
+										"max-w-24 shrink-0",
+										apiConfiguration?.apiProvider === providerIdentifiers.zooPass &&
+											"bg-zoo-volt/15 border-zoo-volt/60 hover:border-zoo-volt",
+									)}
 									iconOnly={toolbarLayout.compactProfile}
 									listApiConfigMeta={listApiConfigMeta || []}
 									pinnedApiConfigs={pinnedApiConfigs}

@@ -352,7 +352,7 @@ export const stories: Record<string, Story> = {
 	},
 	"chat-text-area": async (props) => {
 		const { ChatTextAreaStory } = await import("@/components/chat/__tests__/ChatTextArea.visual.fixture")
-		return <ChatTextAreaStory narrowRussian={props?.narrowRussian === true} />
+		return <ChatTextAreaStory narrowRussian={props?.narrowRussian === true} zooPass={props?.zooPass === true} />
 	},
 	"history-empty": async () => {
 		const [{ AppProviders }, { default: HistoryView }] = await Promise.all([
