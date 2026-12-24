@@ -17,6 +17,7 @@ import { ArrowDown, ChevronDown, ChevronUp, Search, X } from "lucide-react"
 
 import { useDebounceEffect } from "@src/utils/useDebounceEffect"
 import { appendImages } from "@src/utils/imageUtils"
+import { registerImageNames } from "@src/utils/imageNames"
 import { getCostBreakdownIfNeeded } from "@src/utils/costFormatting"
 import { batchNearby } from "@src/utils/batchNearby"
 import { isBoundary, isIgnorableBetweenTargets } from "@src/utils/chatBatchingPredicates"
@@ -79,9 +80,10 @@ import { LiveTodoChecklist } from "./LiveTodoChecklist"
 import { ComposerStatusBar } from "./ComposerStatusBar"
 import FileChangesPanel from "./FileChangesPanel"
 import PromptNavigator from "./PromptNavigator"
+import { ChatExpansionProvider } from "./ChatExpansionContext"
 import { fileChangesFromMessages } from "./utils/fileChangesFromMessages"
 import { buildPromptEntries, findCurrentPromptIndex } from "./utils/promptEntries"
-import { useScrollLifecycle } from "@src/hooks/useScrollLifecycle"
+import { useScrollLifecycle, type ScrollPhase } from "@src/hooks/useScrollLifecycle"
 import { useEventCallback } from "@src/hooks/useEventCallback"
 import { isMessageForCurrentTask, useManualCondenseWait } from "./hooks/useManualCondenseWait"
 
@@ -255,8 +257,18 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 	const [_didClickCancel, setDidClickCancel] = useState(false)
 	const virtualizerRef = useRef<VirtualizerHandle>(null)
 	const [expandedRows, setExpandedRows] = useState<Record<number, boolean>>({})
+	const expandedRowsRef = useRef<Record<number, boolean>>({})
+	expandedRowsRef.current = expandedRows
 	const [expandedStepGroups, setExpandedStepGroups] = useState<Record<number, boolean>>({})
+	const expandedStepGroupsRef = useRef<Record<number, boolean>>({})
+	expandedStepGroupsRef.current = expandedStepGroups
 	const activeStepGroupTsRef = useRef<Set<number>>(new Set())
+	const pinnedOpenStepGroupsRef = useRef<Set<number>>(new Set())
+	const prevActiveStepGroupTsRef = useRef<Set<number>>(new Set())
+	const prevGroupChildTsRef = useRef<Map<number, number[]>>(new Map())
+	const scrollPhaseMirrorRef = useRef<ScrollPhase>("USER_BROWSING_HISTORY")
+	const [isFileChangesPanelOpen, setIsFileChangesPanelOpen] = useState(false)
+	const pinnedFileChangesAnchorTsRef = useRef<number | null>(null)
 	const prevExpandedRowsRef = useRef<Record<number, boolean>>()
 	const scrollContainerRef = useRef<HTMLDivElement>(null)
 	const scrollViewportRef = useRef<HTMLDivElement>(null)
@@ -1061,6 +1073,7 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 					// Only handle selectedImages if it's not for editing context
 					// When context is "edit", ChatRow will handle the images
 					if (message.context !== "edit" && message.images?.length) {
+						registerImageNames(message.images, message.imageNames)
 						setSelectedImages((prevImages: string[]) =>
 							appendImages(prevImages, message.images, MAX_IMAGES_PER_MESSAGE),
 						)
@@ -1490,12 +1503,57 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 			latestTodos,
 		})
 		const nextActive = new Set<number>()
+		const nextGroupChildTs = new Map<number, number[]>()
+		const nextGroupTsSet = new Set<number>()
+
 		for (const item of items) {
-			if (isStepGroupItem(item) && item.isActive) {
-				nextActive.add(item.ts)
+			if (isStepGroupItem(item)) {
+				nextGroupTsSet.add(item.ts)
+				if (item.isActive) {
+					nextActive.add(item.ts)
+				}
+				nextGroupChildTs.set(
+					item.ts,
+					item.messages.map((m) => m.ts),
+				)
 			}
 		}
+
+		// Preserve open groups when the user is reading history and an active group finishes,
+		// or when an open group merges into an earlier group (e.g. after updateTodoList).
+		if (scrollPhaseMirrorRef.current === "USER_BROWSING_HISTORY") {
+			for (const prevActiveTs of prevActiveStepGroupTsRef.current) {
+				if (
+					nextGroupTsSet.has(prevActiveTs) &&
+					!nextActive.has(prevActiveTs) &&
+					expandedStepGroupsRef.current[prevActiveTs] !== false
+				) {
+					pinnedOpenStepGroupsRef.current.add(prevActiveTs)
+				}
+			}
+		}
+
+		for (const [prevTs, prevChildList] of prevGroupChildTsRef.current) {
+			if (nextGroupTsSet.has(prevTs)) continue
+			const wasOpen =
+				expandedStepGroupsRef.current[prevTs] === true ||
+				pinnedOpenStepGroupsRef.current.has(prevTs) ||
+				(prevActiveStepGroupTsRef.current.has(prevTs) &&
+					scrollPhaseMirrorRef.current === "USER_BROWSING_HISTORY" &&
+					expandedStepGroupsRef.current[prevTs] !== false)
+			if (!wasOpen) continue
+			const prevSet = new Set(prevChildList)
+			for (const [newTs, newChildList] of nextGroupChildTs) {
+				if (newChildList.some((ts) => prevSet.has(ts))) {
+					pinnedOpenStepGroupsRef.current.add(newTs)
+					break
+				}
+			}
+		}
+
 		activeStepGroupTsRef.current = nextActive
+		prevActiveStepGroupTsRef.current = nextActive
+		prevGroupChildTsRef.current = nextGroupChildTs
 		return items
 	}, [groupedMessages, isStreaming, hasPendingApprovalPrompt, latestTodos])
 
@@ -1513,7 +1571,8 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 
 	// Render the review panel inside the message stream, right after the turn's last
 	// file edit, instead of pinning it to the composer footer. Pending-only rows with
-	// no transcript card fall back to the end of the feed.
+	// no transcript card fall back to the end of the feed. While the panel is open, keep
+	// its anchor fixed so subsequent edits don't yank it out from under the user's cursor.
 	const feedItems = useMemo<ChatFeedItem[]>(() => {
 		if (latestFileChanges.length === 0 && visiblePendingChanges.length === 0) {
 			return displayItems
@@ -1523,16 +1582,24 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 		const items: ChatFeedItem[] = [...displayItems]
 		let anchorIndex = -1
 
-		for (let i = 0; i < items.length; i++) {
-			const item = items[i]
-			if (isFileChangesFeedItem(item)) continue
-			if (isStepGroupItem(item)) {
-				if (item.messages.some((message) => changedTs.has(message.ts))) {
+		if (isFileChangesPanelOpen && pinnedFileChangesAnchorTsRef.current !== null) {
+			const pinnedTs = pinnedFileChangesAnchorTsRef.current
+			anchorIndex = items.findIndex((item) => !isFileChangesFeedItem(item) && item.ts === pinnedTs)
+		}
+
+		if (anchorIndex === -1) {
+			for (let i = 0; i < items.length; i++) {
+				const item = items[i]
+				if (isFileChangesFeedItem(item)) continue
+				if (isStepGroupItem(item)) {
+					if (item.messages.some((message) => changedTs.has(message.ts))) {
+						anchorIndex = i
+					}
+				} else if (!isTodoChecklistItem(item) && changedTs.has(item.ts)) {
 					anchorIndex = i
 				}
-			} else if (!isTodoChecklistItem(item) && changedTs.has(item.ts)) {
-				anchorIndex = i
 			}
+			pinnedFileChangesAnchorTsRef.current = anchorIndex >= 0 ? items[anchorIndex].ts : null
 		}
 
 		items.splice(anchorIndex === -1 ? items.length : anchorIndex + 1, 0, {
@@ -1540,7 +1607,25 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 			ts: 0,
 		})
 		return items
-	}, [displayItems, latestFileChanges, visiblePendingChanges])
+	}, [displayItems, isFileChangesPanelOpen, latestFileChanges, visiblePendingChanges])
+
+	const feedItemKeys = useMemo(() => {
+		const tsCounts = new Map<number, number>()
+		return feedItems.map((item) => {
+			if (isFileChangesFeedItem(item)) {
+				return "file-changes-panel"
+			}
+			if (isTodoChecklistItem(item)) {
+				return item.key
+			}
+			if (isStepGroupItem(item)) {
+				return `step-group-${item.ts}`
+			}
+			const occ = tsCounts.get(item.ts) ?? 0
+			tsCounts.set(item.ts, occ + 1)
+			return `msg-${item.ts}-${item.type}-${item.say ?? item.ask ?? "msg"}-${occ}`
+		})
+	}, [feedItems])
 
 	// The panel row is not a message: the last real row still needs the completion,
 	// follow-up, and streaming treatment that ChatRow applies to the final step.
@@ -1594,6 +1679,15 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 		isHidden,
 		hasTask: !!task,
 	})
+	scrollPhaseMirrorRef.current = scrollPhaseRef.current
+
+	useEffect(() => {
+		pinnedOpenStepGroupsRef.current.clear()
+		prevActiveStepGroupTsRef.current.clear()
+		prevGroupChildTsRef.current.clear()
+		pinnedFileChangesAnchorTsRef.current = null
+		setIsFileChangesPanelOpen(false)
+	}, [task?.ts])
 
 	const promptEntries = useMemo(() => buildPromptEntries(feedItems), [feedItems])
 	const [firstVisibleFeedIndex, setFirstVisibleFeedIndex] = useState(0)
@@ -1702,26 +1796,52 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 		prevExpandedRowsRef.current = expandedRows
 	}, [enterUserBrowsingHistory, expandedRows])
 
+	const handleUserExpandedFromChild = useCallback(
+		(stepGroupTs?: number) => {
+			enterUserBrowsingHistory("row-expansion")
+			if (stepGroupTs !== undefined) {
+				setExpandedStepGroups((prev) => (prev[stepGroupTs] === true ? prev : { ...prev, [stepGroupTs]: true }))
+			}
+		},
+		[enterUserBrowsingHistory],
+	)
+
 	const handleSetExpandedRow = useCallback(
 		(ts: number, expand?: boolean) => {
+			const nextExpanded = expand === undefined ? !expandedRowsRef.current[ts] : expand
+			if (nextExpanded) {
+				enterUserBrowsingHistory("row-expansion")
+			}
 			setExpandedRows((prev: Record<number, boolean>) => ({
 				...prev,
 				[ts]: expand === undefined ? !prev[ts] : expand,
 			}))
 		},
-		[setExpandedRows], // setExpandedRows is stable
+		[enterUserBrowsingHistory, setExpandedRows], // setExpandedRows is stable
 	)
 
-	const toggleStepGroup = useCallback((ts: number) => {
-		const isActive = activeStepGroupTsRef.current.has(ts)
-		setExpandedStepGroups((prev) => {
-			const currentExpanded = isActive ? prev[ts] !== false : Boolean(prev[ts])
-			return {
-				...prev,
-				[ts]: !currentExpanded,
+	const toggleStepGroup = useCallback(
+		(ts: number) => {
+			const isActive = activeStepGroupTsRef.current.has(ts)
+			const manualState = expandedStepGroupsRef.current[ts]
+			const currentlyExpanded = isActive
+				? manualState !== false
+				: manualState !== undefined
+					? Boolean(manualState)
+					: pinnedOpenStepGroupsRef.current.has(ts)
+			if (!currentlyExpanded) {
+				pinnedOpenStepGroupsRef.current.add(ts)
+				enterUserBrowsingHistory("row-expansion")
+			} else {
+				pinnedOpenStepGroupsRef.current.delete(ts)
 			}
-		})
-	}, [])
+			setExpandedStepGroups((prev) => ({
+				...prev,
+				[ts]: !currentlyExpanded,
+			}))
+		},
+		[enterUserBrowsingHistory],
+	)
 
 	// Scroll when user toggles certain rows.
 	const toggleRowExpansion = useCallback(
@@ -1942,14 +2062,18 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 						clineMessages={messages}
 						taskId={currentTaskId}
 						pendingChanges={visiblePendingChanges}
+						onExpandedChange={setIsFileChangesPanelOpen}
 					/>
 				)
 			}
 			const isLast = index === lastMessageIndex
 			if (isStepGroupItem(item)) {
+				const manualState = expandedStepGroups[item.ts]
 				const isStepGroupExpanded = item.isActive
-					? expandedStepGroups[item.ts] !== false
-					: Boolean(expandedStepGroups[item.ts])
+					? manualState !== false
+					: manualState !== undefined
+						? Boolean(manualState)
+						: pinnedOpenStepGroupsRef.current.has(item.ts)
 				return wrapSearchHighlight(
 					<StepGroupRow
 						group={item}
@@ -1981,23 +2105,24 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 		],
 	)
 
-	const computeMessageKey = useCallback((index: number, item: ChatFeedItem) => {
-		// Rows are re-keyed whenever everything after them shifts, which happens constantly
-		// while the agent works: a todo update inserts a checklist above later rows, and
-		// grouping splits or merges step runs. Including the index in the key remounted those
-		// rows and discarded expanded state, so group and checklist rows carry an identity
-		// that does not depend on their position.
-		if (isFileChangesFeedItem(item)) {
-			return "file-changes-panel"
-		}
-		if (isTodoChecklistItem(item)) {
-			return item.key
-		}
-		if (isStepGroupItem(item)) {
-			return `step-group-${item.ts}`
-		}
-		return `${item.ts}-${index}`
-	}, [])
+	const computeMessageKey = useCallback(
+		(index: number, item: ChatFeedItem) => {
+			if (feedItemKeys[index]) {
+				return feedItemKeys[index]
+			}
+			if (isFileChangesFeedItem(item)) {
+				return "file-changes-panel"
+			}
+			if (isTodoChecklistItem(item)) {
+				return item.key
+			}
+			if (isStepGroupItem(item)) {
+				return `step-group-${item.ts}`
+			}
+			return `msg-${item.ts}-${item.type}-${item.say ?? item.ask ?? "msg"}`
+		},
+		[feedItemKeys],
+	)
 
 	// Function to handle mode switching
 	const switchToNextMode = useCallback(() => {
@@ -2268,20 +2393,24 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 							data-count={feedItems.length}
 							className="scrollable flex-1 min-h-0 overflow-y-auto overscroll-contain mb-1"
 							onScroll={handlePromptNavigatorScroll}>
-							<Virtualizer
-								ref={virtualizerRef}
-								key={task.ts}
-								scrollRef={scrollViewportRef}
-								data={feedItems}
-								bufferSize={CHAT_VIRTUALIZER_BUFFER_SIZE}
-								itemSize={CHAT_VIRTUALIZER_ITEM_SIZE}
-								onResize={handleContentResize}>
-								{(item, index) => (
-									<div key={computeMessageKey(index, item)} data-testid={`virtuoso-item-${index}`}>
-										{itemContent(index, item)}
-									</div>
-								)}
-							</Virtualizer>
+							<ChatExpansionProvider taskId={task.ts} onUserExpanded={handleUserExpandedFromChild}>
+								<Virtualizer
+									ref={virtualizerRef}
+									key={task.ts}
+									scrollRef={scrollViewportRef}
+									data={feedItems}
+									bufferSize={CHAT_VIRTUALIZER_BUFFER_SIZE}
+									itemSize={CHAT_VIRTUALIZER_ITEM_SIZE}
+									onResize={handleContentResize}>
+									{(item, index) => (
+										<div
+											key={computeMessageKey(index, item)}
+											data-testid={`virtuoso-item-${index}`}>
+											{itemContent(index, item)}
+										</div>
+									)}
+								</Virtualizer>
+							</ChatExpansionProvider>
 							<div className="h-5" aria-hidden="true" />
 						</div>
 						{/* Smooth bottom fade as chat messages scroll under the bottom bar */}

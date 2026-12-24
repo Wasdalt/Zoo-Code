@@ -117,7 +117,9 @@
 			"completionError": "OpenAI Codex completion error: {{message}}"
 		},
 		"rooHistoryImport": "Roo Codeの履歴のインポートに失敗しました: {{error}}",
-		"invalid_requesty_url": "Requesty のベース URL 設定が無効です"
+		"invalid_requesty_url": "Requesty のベース URL 設定が無効です",
+		"fork_no_active_task": "フォークするアクティブなタスクがありません",
+		"fork_failed": "タスクのフォークに失敗しました: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "チェックポイントの復元に失敗し、タスクが停止しています。再開する？",
@@ -155,7 +157,8 @@
 	},
 	"tasks": {
 		"incomplete": "タスク #{{taskNumber}} (未完了)",
-		"no_messages": "タスク #{{taskNumber}} (メッセージなし)"
+		"no_messages": "タスク #{{taskNumber}} (メッセージなし)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "プロバイダーがリクエストを終了しました"

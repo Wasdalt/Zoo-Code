@@ -17,6 +17,7 @@ import type { ClineMessage } from "@roo-code/types"
 
 import { cn } from "@src/lib/utils"
 import { useAppTranslation } from "@src/i18n/TranslationContext"
+import { StepGroupScopeProvider, useChatExpansion } from "./ChatExpansionContext"
 import {
 	countMeaningfulSteps,
 	inferLatestStepCategory,
@@ -133,6 +134,7 @@ export const StepGroupRow: React.FC<StepGroupRowProps> = memo(
 		}
 
 		const PhaseIcon = CATEGORY_ICON[category]
+		const expansionCtx = useChatExpansion()
 		const visibleMessages = useMemo(() => {
 			const filtered = group.messages.filter(
 				(msg) =>
@@ -178,13 +180,30 @@ export const StepGroupRow: React.FC<StepGroupRowProps> = memo(
 						/>
 					</button>
 					{isExpanded && (
-						<div className="flex max-h-[340px] flex-col gap-0.5 overflow-y-auto border-t border-vscode-panel-border/50 px-2 py-1.5">
-							{visibleMessages.map((msg, idx) => (
-								<div key={`${msg.ts}-${idx}`} data-step-category={inferStepCategory(msg)}>
-									{renderMessage(msg, idx, isLastGroup && idx === visibleMessages.length - 1)}
-								</div>
-							))}
-						</div>
+						<StepGroupScopeProvider stepGroupTs={group.ts}>
+							<div
+								onWheelCapture={() => expansionCtx?.notifyUserExpanded(group.ts)}
+								className="flex max-h-[420px] flex-col gap-0.5 overflow-y-auto border-t border-vscode-panel-border/50 px-2 py-1.5">
+								{(() => {
+									const tsCounts = new Map<number, number>()
+									return visibleMessages.map((msg, idx) => {
+										const occ = tsCounts.get(msg.ts) ?? 0
+										tsCounts.set(msg.ts, occ + 1)
+										return (
+											<div
+												key={`${msg.ts}-${msg.type}-${msg.say ?? msg.ask ?? "msg"}-${occ}`}
+												data-step-category={inferStepCategory(msg)}>
+												{renderMessage(
+													msg,
+													idx,
+													isLastGroup && idx === visibleMessages.length - 1,
+												)}
+											</div>
+										)
+									})
+								})()}
+							</div>
+						</StepGroupScopeProvider>
 					)}
 				</div>
 			</div>

@@ -1,7 +1,8 @@
-import { memo } from "react"
+import { memo, useContext } from "react"
 
 import { vscode } from "@src/utils/vscode"
 import { useAppTranslation } from "@src/i18n/TranslationContext"
+import { ExtensionStateContext } from "@/context/ExtensionStateContext"
 
 import { useTaskSearch } from "./useTaskSearch"
 import { useGroupedTasks } from "./useGroupedTasks"
@@ -9,7 +10,9 @@ import TaskGroupItem from "./TaskGroupItem"
 
 const HistoryPreview = () => {
 	const { tasks, searchQuery } = useTaskSearch({ defaultShowAllWorkspaces: true })
-	const { groups, toggleExpand } = useGroupedTasks(tasks, searchQuery)
+	const ext = useContext(ExtensionStateContext)
+	const { groups, toggleExpand, toggleForkExpand } = useGroupedTasks(tasks, searchQuery, ext?.currentTaskItem?.id)
+	const handleToggleForkExpand = toggleForkExpand ?? toggleExpand
 	const { t } = useAppTranslation()
 
 	const handleViewAllHistory = () => {
@@ -39,6 +42,8 @@ const HistoryPreview = () => {
 							variant="compact"
 							onToggleExpand={() => toggleExpand(group.parent.id)}
 							onToggleSubtaskExpand={toggleExpand}
+							onToggleForkExpand={() => handleToggleForkExpand(group.parent.id)}
+							onToggleForkNodeExpand={handleToggleForkExpand}
 						/>
 					))}
 				</>

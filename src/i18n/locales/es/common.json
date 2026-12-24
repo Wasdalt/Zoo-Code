@@ -117,7 +117,9 @@
 			"completionError": "OpenAI Codex completion error: {{message}}"
 		},
 		"rooHistoryImport": "Error al importar el historial de Roo Code: {{error}}",
-		"invalid_requesty_url": "La URL base de Requesty no es válida"
+		"invalid_requesty_url": "La URL base de Requesty no es válida",
+		"fork_no_active_task": "No hay tarea activa para bifurcar",
+		"fork_failed": "Error al bifurcar la tarea: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "La restauración del punto de control ha fallado y la tarea está detenida. ¿Quieres reiniciarla?",
@@ -159,7 +161,8 @@
 	},
 	"tasks": {
 		"incomplete": "Tarea #{{taskNumber}} (Incompleta)",
-		"no_messages": "Tarea #{{taskNumber}} (Sin mensajes)"
+		"no_messages": "Tarea #{{taskNumber}} (Sin mensajes)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "El proveedor finalizó la solicitud"

@@ -64,5 +64,12 @@
 	"noTasksInWorkspace": "Nessuna conversazione in questa area di lavoro",
 	"showAllConversations": "Mostra tutte le aree",
 	"recentSection": "Recenti",
-	"earlierSection": "Precedenti"
+	"earlierSection": "Precedenti",
+	"forkTask": "Biforca conversazione",
+	"forks_one": "{{count}} fork",
+	"forks_many": "{{count}} fork",
+	"forks_other": "{{count}} fork",
+	"forkTag": "Fork",
+	"expandForks": "Espandi fork",
+	"collapseForks": "Comprimi fork"
 }

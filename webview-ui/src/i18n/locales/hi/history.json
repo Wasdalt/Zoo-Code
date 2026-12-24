@@ -60,5 +60,11 @@
 	"noTasksInWorkspace": "इस कार्यक्षेत्र में कोई बातचीत नहीं",
 	"showAllConversations": "सभी कार्यक्षेत्र दिखाएं",
 	"recentSection": "हाल का",
-	"earlierSection": "पहले"
+	"earlierSection": "पहले",
+	"forkTask": "वार्तालाप फ़ॉर्क करें",
+	"forks_one": "{{count}} फ़ॉर्क",
+	"forks_other": "{{count}} फ़ॉर्क",
+	"forkTag": "फ़ॉर्क",
+	"expandForks": "फ़ॉर्क विस्तारित करें",
+	"collapseForks": "फ़ॉर्क संक्षिप्त करें"
 }

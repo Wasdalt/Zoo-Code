@@ -5,10 +5,11 @@ import { ExtensionStateContext } from "@/context/ExtensionStateContext"
 import { CopyButton } from "./CopyButton"
 import { ExportButton } from "./ExportButton"
 import { DeleteButton } from "./DeleteButton"
+import { ForkButton } from "./ForkButton"
 import { RenameButton } from "./RenameButton"
 import { StandardTooltip } from "../ui/standard-tooltip"
 import { useAppTranslation } from "@/i18n/TranslationContext"
-import { Split } from "lucide-react"
+import { Split, GitFork } from "lucide-react"
 import { TaskStatusBadge } from "./TaskStatusBadge"
 
 export interface TaskItemFooterProps {
@@ -16,6 +17,7 @@ export interface TaskItemFooterProps {
 	variant: "compact" | "full"
 	isSelectionMode?: boolean
 	isSubtask?: boolean
+	isFork?: boolean
 	onDelete?: (taskId: string) => void
 	onRename?: () => void
 }
@@ -25,6 +27,7 @@ const TaskItemFooter: React.FC<TaskItemFooterProps> = ({
 	variant,
 	isSelectionMode = false,
 	isSubtask = false,
+	isFork = false,
 	onDelete,
 	onRename,
 }) => {
@@ -43,6 +46,14 @@ const TaskItemFooter: React.FC<TaskItemFooterProps> = ({
 					<>
 						<Split className="size-3" />
 						<span>{t("history:subtaskTag")}</span>
+						<span>·</span>
+					</>
+				)}
+				{/* Fork tag (flat search mode) */}
+				{!isSubtask && isFork && (
+					<>
+						<GitFork className="size-3" />
+						<span>{t("history:forkTag")}</span>
 						<span>·</span>
 					</>
 				)}
@@ -81,6 +92,7 @@ const TaskItemFooter: React.FC<TaskItemFooterProps> = ({
 				<div className="flex flex-row gap-0 -mx-1.5 items-center text-vscode-descriptionForeground/60 hover:text-vscode-descriptionForeground opacity-0 group-hover:opacity-100">
 					{variant === "full" && onRename && <RenameButton onRename={onRename} />}
 					<CopyButton itemTask={item.task} />
+					<ForkButton itemId={item.id} />
 					{variant === "full" && <ExportButton itemId={item.id} />}
 					{onDelete && <DeleteButton itemId={item.id} onDelete={onDelete} />}
 				</div>

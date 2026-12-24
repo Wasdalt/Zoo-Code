@@ -117,7 +117,9 @@
 			"completionError": "OpenAI Codex completion error: {{message}}"
 		},
 		"rooHistoryImport": "Ошибка импорта истории Roo Code: {{error}}",
-		"invalid_requesty_url": "Недопустимый базовый URL Requesty"
+		"invalid_requesty_url": "Недопустимый базовый URL Requesty",
+		"fork_no_active_task": "Нет активной задачи для создания форка",
+		"fork_failed": "Не удалось создать форк задачи: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "Не удалось восстановить контрольную точку, и задача остановлена. Хочешь перезапустить её?",
@@ -161,7 +163,8 @@
 	},
 	"tasks": {
 		"incomplete": "Задача #{{taskNumber}} (Незавершенная)",
-		"no_messages": "Задача #{{taskNumber}} (Нет сообщений)"
+		"no_messages": "Задача #{{taskNumber}} (Нет сообщений)",
+		"forkTitlePrefix": "Форк"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "Провайдер завершил запрос"

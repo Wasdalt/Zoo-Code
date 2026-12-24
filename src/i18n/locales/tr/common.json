@@ -117,7 +117,9 @@
 			"completionError": "OpenAI Codex completion error: {{message}}"
 		},
 		"rooHistoryImport": "Roo Code geçmişi içe aktarılamadı: {{error}}",
-		"invalid_requesty_url": "Requesty temel URL ayarı geçersiz"
+		"invalid_requesty_url": "Requesty temel URL ayarı geçersiz",
+		"fork_no_active_task": "Çatallanacak etkin görev yok",
+		"fork_failed": "Görev çatallanamadı: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "Kontrol noktası geri yüklenemedi ve görev durduruldu. Yeniden başlatmak ister misin?",
@@ -157,7 +159,8 @@
 	},
 	"tasks": {
 		"incomplete": "Görev #{{taskNumber}} (Tamamlanmamış)",
-		"no_messages": "Görev #{{taskNumber}} (Mesaj yok)"
+		"no_messages": "Görev #{{taskNumber}} (Mesaj yok)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "Sağlayıcı isteği sonlandırdı"

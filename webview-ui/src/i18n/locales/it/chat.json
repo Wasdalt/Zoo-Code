@@ -23,7 +23,8 @@
 		"closeSearch": "Chiudi ricerca",
 		"renameChat": "Rinomina chat",
 		"titleLabel": "Titolo",
-		"promptLabel": "Prompt"
+		"promptLabel": "Prompt",
+		"fork": "Biforca conversazione"
 	},
 	"unpin": "Rilascia",
 	"pin": "Fissa",
@@ -799,5 +800,7 @@
 		"defaultTitle": "Preview",
 		"copy": "Copy",
 		"openSource": "Source (.md)"
-	}
+	},
+	"forkConversation": "Biforca conversazione",
+	"removeAttachment": "Rimuovi allegato"
 }

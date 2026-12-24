@@ -175,6 +175,7 @@ const TaskItem = ({
 						variant={variant}
 						isSelectionMode={isSelectionMode}
 						isSubtask={item.isSubtask}
+						isFork={item.isFork}
 						onDelete={onDelete}
 						onRename={isRenaming ? undefined : () => setIsRenaming(true)}
 					/>

@@ -464,6 +464,16 @@ describe("registerCommands handlers", () => {
 		// Should not throw even with no visible provider
 		await handlers["zoo-code.plusButtonClicked"]()
 	})
+
+	it("forkTaskButtonClicked calls forkCurrentTask on the visible provider", async () => {
+		const forkCurrentTask = vi.fn().mockResolvedValue(undefined)
+		;(mockVisibleProvider as unknown as { forkCurrentTask: typeof forkCurrentTask }).forkCurrentTask =
+			forkCurrentTask
+
+		await handlers["zoo-code.forkTaskButtonClicked"]()
+
+		expect(forkCurrentTask).toHaveBeenCalledTimes(1)
+	})
 })
 
 describe("openClineInNewTab", () => {

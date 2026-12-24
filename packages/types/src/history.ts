@@ -40,6 +40,8 @@ export const historyItemSchema = z.object({
 	id: z.string(),
 	rootTaskId: z.string().optional(),
 	parentTaskId: z.string().optional(),
+	forkedFromTaskId: z.string().optional(), // Source conversation ID if this task was forked
+	forkSourceTs: z.number().optional(), // UI message timestamp where this fork branched off
 	number: z.number(),
 	ts: z.number(),
 	task: z.string(),

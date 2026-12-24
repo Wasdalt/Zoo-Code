@@ -68,5 +68,13 @@
 	"noTasksInWorkspace": "Brak rozmów w tym obszarze roboczym",
 	"showAllConversations": "Pokaż wszystkie obszary",
 	"recentSection": "Ostatnie",
-	"earlierSection": "Wcześniejsze"
+	"earlierSection": "Wcześniejsze",
+	"forkTask": "Rozwidlij rozmowę (Fork)",
+	"forks_one": "{{count}} rozwidlenie",
+	"forks_few": "{{count}} rozwidlenia",
+	"forks_many": "{{count}} rozwidleń",
+	"forks_other": "{{count}} rozwidlenia",
+	"forkTag": "Rozwidlenie",
+	"expandForks": "Rozwiń rozwidlenia",
+	"collapseForks": "Zwiń rozwidlenia"
 }

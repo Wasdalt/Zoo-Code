@@ -12,6 +12,7 @@ export {
 	type TaskMessagesReadErrorKind,
 } from "./taskMessages"
 export { taskMetadata } from "./taskMetadata"
+export { buildForkedTaskData, formatForkTitle, type BuildForkedTaskDataOptions, type ForkedTaskData } from "./forkTask"
 export { ensureMessageIdentifiers } from "./mergeMessageSnapshots"
 export { TaskHistoryStore } from "./TaskHistoryStore"
 export {

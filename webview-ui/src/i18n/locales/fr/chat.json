@@ -23,7 +23,8 @@
 		"closeSearch": "Fermer la recherche",
 		"renameChat": "Renommer le chat",
 		"titleLabel": "Titre",
-		"promptLabel": "Prompt"
+		"promptLabel": "Prompt",
+		"fork": "Dupliquer la conversation (Fork)"
 	},
 	"unpin": "Désépingler",
 	"pin": "Épingler",
@@ -799,5 +800,7 @@
 		"defaultTitle": "Preview",
 		"copy": "Copy",
 		"openSource": "Source (.md)"
-	}
+	},
+	"forkConversation": "Dupliquer la conversation (Fork)",
+	"removeAttachment": "Supprimer la pièce jointe"
 }

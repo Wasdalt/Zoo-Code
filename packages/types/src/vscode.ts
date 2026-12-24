@@ -30,6 +30,7 @@ export const commandIds = [
 	"activationCompleted",
 
 	"plusButtonClicked",
+	"forkTaskButtonClicked",
 	"historyButtonClicked",
 	"marketplaceButtonClicked",
 	"popoutButtonClicked",

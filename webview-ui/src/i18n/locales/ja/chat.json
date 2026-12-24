@@ -23,7 +23,8 @@
 		"closeSearch": "検索を閉じる",
 		"renameChat": "チャット名を変更",
 		"titleLabel": "タイトル",
-		"promptLabel": "プロンプト"
+		"promptLabel": "プロンプト",
+		"fork": "会話をフォーク"
 	},
 	"unpin": "ピン留めを解除",
 	"pin": "ピン留め",
@@ -785,5 +786,7 @@
 		"defaultTitle": "Preview",
 		"copy": "Copy",
 		"openSource": "Source (.md)"
-	}
+	},
+	"forkConversation": "会話をフォーク",
+	"removeAttachment": "添付ファイルを削除"
 }

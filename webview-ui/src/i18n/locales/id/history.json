@@ -65,5 +65,10 @@
 	"noTasksInWorkspace": "Tidak ada percakapan di ruang kerja ini",
 	"showAllConversations": "Tampilkan semua ruang kerja",
 	"recentSection": "Terbaru",
-	"earlierSection": "Sebelumnya"
+	"earlierSection": "Sebelumnya",
+	"forkTask": "Fork Percakapan",
+	"forks_other": "{{count}} fork",
+	"forkTag": "Fork",
+	"expandForks": "Bentangkan fork",
+	"collapseForks": "Ciutkan fork"
 }

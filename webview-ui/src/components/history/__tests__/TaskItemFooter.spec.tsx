@@ -1,8 +1,15 @@
-import { render, screen } from "@/utils/test-utils"
+import { fireEvent, render, screen } from "@/utils/test-utils"
 import { ExtensionStateContext } from "@/context/ExtensionStateContext"
+import { vscode } from "@/utils/vscode"
 import { formatDateTime } from "@/utils/format"
 
 import TaskItemFooter from "../TaskItemFooter"
+
+vi.mock("@/utils/vscode", () => ({
+	vscode: {
+		postMessage: vi.fn(),
+	},
+}))
 
 // The language the hook reports; a test can switch it to check the footer formats with it.
 const translation = vi.hoisted(() => ({ language: "en" }))
@@ -66,16 +73,32 @@ describe("TaskItemFooter", () => {
 	it("shows action buttons", () => {
 		render(<TaskItemFooter item={mockItem} variant="full" />)
 
-		// Should show copy and export buttons
+		// Should show copy, fork, and export buttons
 		expect(screen.getByTestId("copy-prompt-button")).toBeInTheDocument()
+		expect(screen.getByTestId("fork-task-button")).toBeInTheDocument()
 		expect(screen.getByTestId("export")).toBeInTheDocument()
+	})
+
+	it("posts forkTask message and stops propagation when fork button is clicked", () => {
+		const parentClick = vi.fn()
+		render(
+			<div onClick={parentClick}>
+				<TaskItemFooter item={mockItem} variant="full" />
+			</div>,
+		)
+
+		fireEvent.click(screen.getByTestId("fork-task-button"))
+
+		expect(parentClick).not.toHaveBeenCalled()
+		expect(vscode.postMessage).toHaveBeenCalledWith({ type: "forkTask", taskId: "1" })
 	})
 
 	it("hides export button in compact variant", () => {
 		render(<TaskItemFooter item={mockItem} variant="compact" />)
 
-		// Should show copy button but not export button
+		// Should show copy and fork buttons but not export button
 		expect(screen.getByTestId("copy-prompt-button")).toBeInTheDocument()
+		expect(screen.getByTestId("fork-task-button")).toBeInTheDocument()
 		expect(screen.queryByTestId("export")).not.toBeInTheDocument()
 	})
 
@@ -84,6 +107,7 @@ describe("TaskItemFooter", () => {
 
 		// Should not show any action buttons
 		expect(screen.queryByTestId("copy-prompt-button")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("fork-task-button")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("export")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("delete-task-button")).not.toBeInTheDocument()
 	})

@@ -527,5 +527,17 @@ describe("TaskHeader", () => {
 				text: "Quick Header Title",
 			})
 		})
+
+		it("forks the current conversation from the header fork button", () => {
+			mockExtensionState.currentTaskItem = { id: "test-task-id", task: "Initial task prompt" }
+			renderTaskHeader()
+
+			fireEvent.click(screen.getByTestId("header-fork-task-button"))
+
+			expect(mockPostMessage).toHaveBeenCalledWith({
+				type: "forkTask",
+				taskId: "test-task-id",
+			})
+		})
 	})
 })

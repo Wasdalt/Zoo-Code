@@ -23,7 +23,8 @@
 		"closeSearch": "खोज बंद करें",
 		"renameChat": "चैट का नाम बदलें",
 		"titleLabel": "शीर्षक",
-		"promptLabel": "प्रॉम्प्ट"
+		"promptLabel": "प्रॉम्प्ट",
+		"fork": "वार्तालाप फ़ॉर्क करें"
 	},
 	"unpin": "पिन करें",
 	"pin": "अवपिन करें",
@@ -792,5 +793,7 @@
 		"defaultTitle": "Preview",
 		"copy": "Copy",
 		"openSource": "Source (.md)"
-	}
+	},
+	"forkConversation": "वार्तालाप फ़ॉर्क करें",
+	"removeAttachment": "अनुलग्नक हटाएँ"
 }

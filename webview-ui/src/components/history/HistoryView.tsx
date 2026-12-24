@@ -1,4 +1,4 @@
-import React, { memo, useState, useMemo } from "react"
+import React, { memo, useState, useMemo, useContext } from "react"
 import { ArrowLeft, ArrowUpDown, Clock, Folder, FolderOpen, FolderTree, Plus, Search, X } from "lucide-react"
 import { DeleteTaskDialog } from "./DeleteTaskDialog"
 import { BatchDeleteTaskDialog } from "./BatchDeleteTaskDialog"
@@ -8,12 +8,13 @@ import { Button, Checkbox, Select, SelectContent, SelectItem, SelectTrigger, Sta
 import { cn } from "@/lib/utils"
 import { useAppTranslation } from "@/i18n/TranslationContext"
 import { vscode } from "@/utils/vscode"
+import { ExtensionStateContext } from "@/context/ExtensionStateContext"
 import { chatMenuSurfaceClassName } from "../chat/chatControlStyles"
 
 import { Tab, TabContent, TabHeader } from "../common/Tab"
 import { useTaskSearch } from "./useTaskSearch"
 import { useGroupedTasks } from "./useGroupedTasks"
-import { countAllSubtasks, isRecentlyUsedTask, type TaskGroup } from "./types"
+import { countAllSubtasks, getGroupActivityTs, isRecentlyUsedTask, type SubtaskTreeNode, type TaskGroup } from "./types"
 import TaskItem from "./TaskItem"
 import TaskGroupItem from "./TaskGroupItem"
 
@@ -46,9 +47,15 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 		hasActiveWorkspace,
 	} = useTaskSearch()
 	const { t } = useAppTranslation()
+	const ext = useContext(ExtensionStateContext)
 
 	// Use grouped tasks hook
-	const { groups, flatTasks, toggleExpand, isSearchMode } = useGroupedTasks(tasks, searchQuery)
+	const { groups, flatTasks, toggleExpand, toggleForkExpand, isSearchMode } = useGroupedTasks(
+		tasks,
+		searchQuery,
+		ext?.currentTaskItem?.id,
+	)
+	const handleToggleForkExpand = toggleForkExpand ?? toggleExpand
 
 	const [deleteTaskId, setDeleteTaskId] = useState<string | null>(null)
 	const [deleteSubtaskCount, setDeleteSubtaskCount] = useState<number>(0)
@@ -58,11 +65,24 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 	const [groupByWorkspace, setGroupByWorkspace] = useState<boolean>(false)
 	const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<Record<string, boolean>>({})
 
-	// Get subtask count for a task (recursive total)
+	// Get subtask count for a task (recursive total; excludes independent forks)
 	const getSubtaskCount = useMemo(() => {
 		const countMap = new Map<string, number>()
+		const collectForkSubtaskCounts = (nodes: SubtaskTreeNode[]) => {
+			for (const node of nodes) {
+				if (node.subtasks && node.subtasks.length > 0) {
+					countMap.set(node.item.id, countAllSubtasks(node.subtasks))
+				}
+				if (node.children.length > 0) {
+					collectForkSubtaskCounts(node.children)
+				}
+			}
+		}
 		for (const group of groups) {
 			countMap.set(group.parent.id, countAllSubtasks(group.subtasks))
+			if (group.forks && group.forks.length > 0) {
+				collectForkSubtaskCounts(group.forks)
+			}
 		}
 		return (taskId: string) => countMap.get(taskId) || 0
 	}, [groups])
@@ -112,8 +132,8 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 				return groups.map((group) => ({ kind: "group", key: group.parent.id, group }))
 			}
 			const now = Date.now()
-			const recentGroups = groups.filter((group) => isRecentlyUsedTask(group.parent.ts, now))
-			const earlierGroups = groups.filter((group) => !isRecentlyUsedTask(group.parent.ts, now))
+			const recentGroups = groups.filter((group) => isRecentlyUsedTask(getGroupActivityTs(group), now))
+			const earlierGroups = groups.filter((group) => !isRecentlyUsedTask(getGroupActivityTs(group), now))
 			if (recentGroups.length === 0 || earlierGroups.length === 0) {
 				return groups.map((group) => ({ kind: "group", key: group.parent.id, group }))
 			}
@@ -487,6 +507,8 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 									onDelete={handleDelete}
 									onToggleExpand={() => toggleExpand(row.group.parent.id)}
 									onToggleSubtaskExpand={toggleExpand}
+									onToggleForkExpand={() => handleToggleForkExpand(row.group.parent.id)}
+									onToggleForkNodeExpand={handleToggleForkExpand}
 									className="mx-1 my-0.5"
 								/>
 							)

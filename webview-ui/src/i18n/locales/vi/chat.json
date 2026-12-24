@@ -23,7 +23,8 @@
 		"closeSearch": "Đóng tìm kiếm",
 		"renameChat": "Đổi tên cuộc trò chuyện",
 		"titleLabel": "Tiêu đề",
-		"promptLabel": "Prompt"
+		"promptLabel": "Prompt",
+		"fork": "Tạo nhánh trò chuyện (Fork)"
 	},
 	"unpin": "Bỏ ghim khỏi đầu",
 	"pin": "Ghim lên đầu",
@@ -786,5 +787,7 @@
 		"defaultTitle": "Preview",
 		"copy": "Copy",
 		"openSource": "Source (.md)"
-	}
+	},
+	"forkConversation": "Tạo nhánh trò chuyện (Fork)",
+	"removeAttachment": "Xóa tệp đính kèm"
 }

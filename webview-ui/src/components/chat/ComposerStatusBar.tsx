@@ -279,7 +279,10 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 		const checkState = useMemo(() => {
 			const commands: { text: string; output?: string }[] = []
 			for (const msg of messages) {
-				if ((msg.type === "say" && msg.say === "user_feedback") || (msg.type === "ask" && msg.ask === "followup")) {
+				if (
+					(msg.type === "say" && msg.say === "user_feedback") ||
+					(msg.type === "ask" && msg.ask === "followup")
+				) {
 					commands.length = 0
 				}
 				if (msg.type === "ask" && msg.ask === "command" && msg.text) {
@@ -321,7 +324,9 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 			Boolean(onCondenseContext)
 
 		return (
-			<div className="flex min-w-0 max-w-full items-center gap-1.5" data-testid="composer-status-bar">
+			<div
+				className="flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden"
+				data-testid="composer-status-bar">
 				{showCompactSuggestion && (
 					<button
 						type="button"
@@ -346,11 +351,11 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 							aria-expanded={open}
 							data-testid="composer-status-trigger"
 							className={cn(
-								"inline-flex max-w-full items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-0.5 text-left text-[11.5px] text-vscode-descriptionForeground shadow-none transition-colors",
+								"flex min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-lg border-0 bg-transparent px-2 py-0.5 text-left text-[11.5px] text-vscode-descriptionForeground shadow-none transition-colors",
 								"hover:bg-vscode-foreground/[0.04] hover:text-vscode-foreground focus:outline-none focus-visible:ring-1 focus-visible:ring-vscode-focusBorder cursor-pointer select-none",
 								open && "bg-vscode-foreground/[0.04] text-vscode-foreground",
 							)}>
-							<span className="flex min-w-0 items-center gap-1.5">
+							<span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
 								{isTaskRunning ? (
 									<Loader2
 										className="size-3 shrink-0 animate-spin text-vscode-textLink-foreground"
@@ -376,13 +381,13 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 									{stateLabel}
 								</span>
 								{activity.target && messages.length > 0 && (
-									<span className="hidden sm:inline-block max-w-[130px] truncate rounded bg-vscode-foreground/[0.05] px-1.5 py-0 text-[10.5px] font-mono text-vscode-descriptionForeground">
+									<span className="hidden sm:inline-block shrink-0 max-w-[110px] truncate rounded bg-vscode-foreground/[0.05] px-1.5 py-0 text-[10.5px] font-mono text-vscode-descriptionForeground">
 										{activity.target}
 									</span>
 								)}
 							</span>
 
-							<span className="flex shrink-0 items-center gap-2">
+							<span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
 								{subagentTotal > 0 && (
 									<span
 										data-testid="composer-status-subagents"
@@ -402,16 +407,14 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 									</span>
 								)}
 
-								{checkState.total > 0 && (
+								{(checkState.passed > 0 || checkState.failed > 0) && (
 									<span
 										data-testid="composer-status-checks"
 										className={cn(
 											"inline-flex items-center gap-1 text-[11px] tabular-nums",
 											checkState.failed > 0
 												? "text-vscode-errorForeground"
-												: checkState.passed > 0
-													? "text-vscode-charts-green"
-													: "text-vscode-descriptionForeground",
+												: "text-vscode-charts-green",
 										)}>
 										<CheckCircle2 className="size-3 shrink-0" aria-hidden="true" />
 										<span>
@@ -470,7 +473,7 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 						className={cn(
 							chatMenuBoundsClassName,
 							chatMenuSurfaceClassName,
-							"w-[min(360px,calc(100vw-24px))] rounded-xl p-2.5 text-xs shadow-lg",
+							"w-[min(380px,calc(100vw-24px))] overflow-hidden rounded-xl p-2.5 text-xs shadow-lg",
 						)}>
 						<div className="flex flex-col gap-2.5">
 							{/* Agent & Mode section */}
@@ -528,82 +531,84 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 								</div>
 							</div>
 
-							{/* Subagents section */}
-							<div className="flex flex-col gap-1.5 border-t border-vscode-panel-border/40 pt-2">
-								<div className="flex items-center justify-between gap-2">
-									<span className="text-[10.5px] font-semibold uppercase tracking-wider text-vscode-descriptionForeground/80">
-										{t("chat:composerStatus.subagentsSection")}
-									</span>
-									{subagentTotal > 0 && (
-										<span className="text-[11px] tabular-nums text-vscode-descriptionForeground">
-											{subagentCompleted}/{subagentTotal}
+							{/* Subagents section — hide empty placeholder when a plan is active */}
+							{(subagentTotal > 0 || todoTotal === 0) && (
+								<div className="flex flex-col gap-1.5 border-t border-vscode-panel-border/40 pt-2">
+									<div className="flex items-center justify-between gap-2">
+										<span className="text-[10.5px] font-semibold uppercase tracking-wider text-vscode-descriptionForeground/80">
+											{t("chat:composerStatus.subagentsSection")}
+										</span>
+										{subagentTotal > 0 && (
+											<span className="text-[11px] tabular-nums text-vscode-descriptionForeground">
+												{subagentCompleted}/{subagentTotal}
+											</span>
+										)}
+									</div>
+									{subagents.length > 0 ? (
+										<div className="flex max-h-28 flex-col gap-1 overflow-y-auto">
+											{subagents.map((agent) => (
+												<div
+													key={agent.id}
+													className="flex items-center justify-between gap-2 rounded-md bg-vscode-foreground/[0.025] px-2 py-1">
+													<span className="flex min-w-0 items-center gap-1.5">
+														{renderSubagentStatusIcon(agent.status)}
+														<span className="truncate font-medium text-vscode-foreground">
+															{agent.role}
+														</span>
+														{agent.currentTool && agent.status === "running" && (
+															<span className="truncate font-mono text-[10.5px] text-vscode-descriptionForeground">
+																· {agent.currentTool}
+															</span>
+														)}
+													</span>
+													<span className="shrink-0 text-[10.5px] tabular-nums text-vscode-descriptionForeground">
+														{agent.turns}/{agent.maxTurns}
+													</span>
+												</div>
+											))}
+										</div>
+									) : subtasks.length > 0 ? (
+										<div className="flex max-h-28 flex-col gap-1 overflow-y-auto">
+											{subtasks.map((st) => (
+												<div
+													key={st.id}
+													className="flex items-center justify-between gap-2 rounded-md bg-vscode-foreground/[0.025] px-2 py-1">
+													<span className="flex min-w-0 items-center gap-1.5">
+														{st.isAnswered ? (
+															<CheckCircle2 className="size-3 shrink-0 text-vscode-charts-green" />
+														) : (
+															<Clock className="size-3 shrink-0 text-vscode-descriptionForeground opacity-70" />
+														)}
+														<span className="truncate font-medium text-vscode-foreground">
+															{st.label}
+														</span>
+													</span>
+													{st.childTaskId && (
+														<button
+															type="button"
+															onClick={() => {
+																vscode.postMessage({
+																	type: "showTaskWithId",
+																	text: st.childTaskId,
+																})
+																setOpen(false)
+															}}
+															aria-label={t("chat:subtasks.goToSubtask")}
+															className="inline-flex shrink-0 items-center gap-0.5 border-0 bg-transparent p-0 text-[10.5px] text-vscode-textLink-foreground hover:underline cursor-pointer">
+															<span>{st.mode}</span>
+															<ArrowUpRight className="size-3" />
+														</button>
+													)}
+												</div>
+											))}
+										</div>
+									) : (
+										<span className="text-[11px] text-vscode-descriptionForeground/75">
+											{t("chat:composerStatus.noSubagents")}
 										</span>
 									)}
 								</div>
-								{subagents.length > 0 ? (
-									<div className="flex max-h-28 flex-col gap-1 overflow-y-auto">
-										{subagents.map((agent) => (
-											<div
-												key={agent.id}
-												className="flex items-center justify-between gap-2 rounded-md bg-vscode-foreground/[0.025] px-2 py-1">
-												<span className="flex min-w-0 items-center gap-1.5">
-													{renderSubagentStatusIcon(agent.status)}
-													<span className="truncate font-medium text-vscode-foreground">
-														{agent.role}
-													</span>
-													{agent.currentTool && agent.status === "running" && (
-														<span className="truncate font-mono text-[10.5px] text-vscode-descriptionForeground">
-															· {agent.currentTool}
-														</span>
-													)}
-												</span>
-												<span className="shrink-0 text-[10.5px] tabular-nums text-vscode-descriptionForeground">
-													{agent.turns}/{agent.maxTurns}
-												</span>
-											</div>
-										))}
-									</div>
-								) : subtasks.length > 0 ? (
-									<div className="flex max-h-28 flex-col gap-1 overflow-y-auto">
-										{subtasks.map((st) => (
-											<div
-												key={st.id}
-												className="flex items-center justify-between gap-2 rounded-md bg-vscode-foreground/[0.025] px-2 py-1">
-												<span className="flex min-w-0 items-center gap-1.5">
-													{st.isAnswered ? (
-														<CheckCircle2 className="size-3 shrink-0 text-vscode-charts-green" />
-													) : (
-														<Clock className="size-3 shrink-0 text-vscode-descriptionForeground opacity-70" />
-													)}
-													<span className="truncate font-medium text-vscode-foreground">
-														{st.label}
-													</span>
-												</span>
-												{st.childTaskId && (
-													<button
-														type="button"
-														onClick={() => {
-															vscode.postMessage({
-																type: "showTaskWithId",
-																text: st.childTaskId,
-															})
-															setOpen(false)
-														}}
-														aria-label={t("chat:subtasks.goToSubtask")}
-														className="inline-flex shrink-0 items-center gap-0.5 border-0 bg-transparent p-0 text-[10.5px] text-vscode-textLink-foreground hover:underline cursor-pointer">
-														<span>{st.mode}</span>
-														<ArrowUpRight className="size-3" />
-													</button>
-												)}
-											</div>
-										))}
-									</div>
-								) : (
-									<span className="text-[11px] text-vscode-descriptionForeground/75">
-										{t("chat:composerStatus.noSubagents")}
-									</span>
-								)}
-							</div>
+							)}
 
 							{/* Plan / Todo section */}
 							<div className="flex flex-col gap-1.5 border-t border-vscode-panel-border/40 pt-2">
@@ -619,7 +624,7 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 								</div>
 								{todoTotal > 0 ? (
 									<>
-										<div className="h-1 w-full overflow-hidden rounded-full bg-vscode-foreground/10">
+										<div className="h-1.5 w-full overflow-hidden rounded-full bg-vscode-foreground/10">
 											<div
 												className={cn(
 													"h-full transition-all duration-200",
@@ -630,7 +635,7 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 												style={{ width: `${todoPercent}%` }}
 											/>
 										</div>
-										<ul className="m-0 flex max-h-32 list-none flex-col gap-1 overflow-y-auto pl-0">
+										<ul className="m-0 flex max-h-56 list-none flex-col gap-1 overflow-y-auto pl-0 pr-0.5">
 											{safeTodos.map((item, idx) => {
 												const isDone = item.status === "completed"
 												const isInProgress = item.status === "in_progress"
@@ -638,22 +643,24 @@ export const ComposerStatusBar: React.FC<ComposerStatusBarProps> = memo(
 													<li
 														key={item.id || `${idx}-${item.content}`}
 														className={cn(
-															"flex items-start gap-1.5 text-[11px] leading-snug",
-															isDone &&
-																"text-vscode-descriptionForeground/75 line-through",
-															isInProgress && "font-medium text-vscode-foreground",
+															"flex items-start gap-2 rounded-md px-1.5 py-1 text-[11.5px] leading-snug",
+															isDone && "text-vscode-descriptionForeground/75",
+															isInProgress &&
+																"bg-vscode-foreground/[0.04] font-medium text-vscode-foreground",
 															!isDone &&
 																!isInProgress &&
 																"text-vscode-descriptionForeground",
 														)}>
 														{isDone ? (
-															<CheckCircle2 className="mt-0.5 size-3 shrink-0 text-vscode-charts-green" />
+															<CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-vscode-charts-green" />
 														) : isInProgress && isTaskRunning ? (
-															<Loader2 className="mt-0.5 size-3 shrink-0 animate-spin text-vscode-focusBorder" />
+															<Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin text-vscode-focusBorder" />
 														) : (
-															<Circle className="mt-0.5 size-3 shrink-0 opacity-60" />
+															<Circle className="mt-0.5 size-3.5 shrink-0 opacity-60" />
 														)}
-														<span className="min-w-0 break-words">{item.content}</span>
+														<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+															{item.content}
+														</span>
 													</li>
 												)
 											})}

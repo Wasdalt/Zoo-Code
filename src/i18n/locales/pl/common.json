@@ -117,7 +117,9 @@
 			"completionError": "OpenAI Codex completion error: {{message}}"
 		},
 		"rooHistoryImport": "Nie udało się zaimportować historii Roo Code: {{error}}",
-		"invalid_requesty_url": "Nieprawidłowe ustawienie bazowego adresu URL Requesty"
+		"invalid_requesty_url": "Nieprawidłowe ustawienie bazowego adresu URL Requesty",
+		"fork_no_active_task": "Brak aktywnego zadania do rozwidlenia",
+		"fork_failed": "Nie udało się utworzyć forka: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "Przywracanie punktu kontrolnego nie powiodło się i zadanie jest zatrzymane. Chcesz je uruchomić ponownie?",
@@ -161,7 +163,8 @@
 	},
 	"tasks": {
 		"incomplete": "Zadanie #{{taskNumber}} (Niekompletne)",
-		"no_messages": "Zadanie #{{taskNumber}} (Brak wiadomości)"
+		"no_messages": "Zadanie #{{taskNumber}} (Brak wiadomości)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "Dostawca zakończył żądanie"

@@ -117,7 +117,9 @@
 			"completionError": "OpenAI Codex completion error: {{message}}"
 		},
 		"rooHistoryImport": "Importeren van Roo Code-geschiedenis mislukt: {{error}}",
-		"invalid_requesty_url": "De instelling voor de Requesty-basis-URL is ongeldig"
+		"invalid_requesty_url": "De instelling voor de Requesty-basis-URL is ongeldig",
+		"fork_no_active_task": "Geen actieve taak om te forken",
+		"fork_failed": "Forken van taak mislukt: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "Het herstellen van het checkpoint is mislukt en de taak is gestopt. Wil je deze opnieuw starten?",
@@ -157,7 +159,8 @@
 	},
 	"tasks": {
 		"incomplete": "Taak #{{taskNumber}} (Onvolledig)",
-		"no_messages": "Taak #{{taskNumber}} (Geen berichten)"
+		"no_messages": "Taak #{{taskNumber}} (Geen berichten)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "Provider heeft het verzoek beëindigd"

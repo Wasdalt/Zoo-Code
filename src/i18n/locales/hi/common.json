@@ -117,7 +117,9 @@
 			"completionError": "OpenAI Codex completion error: {{message}}"
 		},
 		"rooHistoryImport": "Roo Code इतिहास आयात करने में विफल: {{error}}",
-		"invalid_requesty_url": "Requesty का बेस URL अमान्य है"
+		"invalid_requesty_url": "Requesty का बेस URL अमान्य है",
+		"fork_no_active_task": "No active task to fork",
+		"fork_failed": "Failed to fork task: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "चेकपॉइंट पुनर्स्थापित नहीं हो सका और कार्य रुका हुआ है। क्या तुम इसे फिर से शुरू करना चाहते हो?",
@@ -157,7 +159,8 @@
 	},
 	"tasks": {
 		"incomplete": "टास्क #{{taskNumber}} (अधूरा)",
-		"no_messages": "टास्क #{{taskNumber}} (कोई संदेश नहीं)"
+		"no_messages": "टास्क #{{taskNumber}} (कोई संदेश नहीं)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "प्रदाता ने अनुरोध समाप्त किया"

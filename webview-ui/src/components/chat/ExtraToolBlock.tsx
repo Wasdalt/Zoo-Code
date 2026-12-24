@@ -27,6 +27,7 @@ import { WidgetCard } from "./WidgetCard"
 import { OutsideWorkspaceBadge } from "./OutsideWorkspaceBadge"
 import MarkdownBlock from "../common/MarkdownBlock"
 import { CopyIconButton } from "../common/CopyIconButton"
+import { useChatExpansion, useStepGroupTs } from "./ChatExpansionContext"
 
 interface ExtraToolBlockProps {
 	tool: ClineSayTool
@@ -34,6 +35,7 @@ interface ExtraToolBlockProps {
 	isAnswered?: boolean
 	isPartial?: boolean
 	isOutsideWorkspace?: boolean
+	messageTs?: number
 }
 
 export const EXTRA_TOOL_KINDS = new Set<ClineSayTool["tool"]>([
@@ -65,6 +67,7 @@ interface CompactExtraRowProps {
 	openFilePath?: string
 	openFileLine?: number
 	renderMarkdown?: boolean
+	storageKey?: string
 }
 
 const CompactExtraRow = ({
@@ -76,8 +79,13 @@ const CompactExtraRow = ({
 	openFilePath,
 	openFileLine,
 	renderMarkdown = false,
+	storageKey,
 }: CompactExtraRowProps) => {
-	const [isExpanded, setIsExpanded] = useState(false)
+	const expansionCtx = useChatExpansion()
+	const stepGroupTs = useStepGroupTs()
+	const [isExpanded, setIsExpanded] = useState(
+		() => (storageKey ? expansionCtx?.getPersistedExpanded(storageKey) : undefined) ?? false,
+	)
 	const canExpand = Boolean(expandableContent?.trim())
 	const targetPath = openFilePath
 		? openFilePath.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(openFilePath) || openFilePath.startsWith("./")
@@ -85,10 +93,20 @@ const CompactExtraRow = ({
 			: `./${openFilePath}`
 		: undefined
 
+	const handleToggle = () => {
+		const next = !isExpanded
+		if (storageKey) {
+			expansionCtx?.setPersistedExpanded(storageKey, next, stepGroupTs)
+		} else if (next) {
+			expansionCtx?.notifyUserExpanded(stepGroupTs)
+		}
+		setIsExpanded(next)
+	}
+
 	return (
 		<div className="flex flex-col gap-1">
 			<div
-				onClick={canExpand ? () => setIsExpanded((prev) => !prev) : undefined}
+				onClick={canExpand ? handleToggle : undefined}
 				className={cn(
 					"group flex items-center gap-2 rounded-lg px-2 py-1 text-[13px] text-vscode-descriptionForeground transition-colors",
 					canExpand &&
@@ -141,8 +159,16 @@ const CompactExtraRow = ({
 }
 
 export const ExtraToolBlock = memo(
-	({ tool, isAsk, isAnswered = false, isPartial = false, isOutsideWorkspace = false }: ExtraToolBlockProps) => {
+	({
+		tool,
+		isAsk,
+		isAnswered = false,
+		isPartial = false,
+		isOutsideWorkspace = false,
+		messageTs,
+	}: ExtraToolBlockProps) => {
 		const { t } = useAppTranslation()
+		const rowStorageKey = messageTs !== undefined ? `extra:${tool.tool}:${messageTs}` : undefined
 
 		switch (tool.tool) {
 			case "runSubagents":
@@ -187,6 +213,7 @@ export const ExtraToolBlock = memo(
 						}
 						expandableContent={tool.content || (tool.url && tool.url.length > 72 ? tool.url : undefined)}
 						renderMarkdown={true}
+						storageKey={rowStorageKey}
 					/>
 				)
 
@@ -202,6 +229,7 @@ export const ExtraToolBlock = memo(
 						}
 						expandableContent={tool.content}
 						renderMarkdown={true}
+						storageKey={rowStorageKey}
 					/>
 				)
 
@@ -224,6 +252,7 @@ export const ExtraToolBlock = memo(
 						}
 						openFilePath={tool.path}
 						expandableContent={tool.content}
+						storageKey={rowStorageKey}
 					/>
 				)
 
@@ -244,6 +273,7 @@ export const ExtraToolBlock = memo(
 						openFilePath={tool.path}
 						openFileLine={tool.lineNumber}
 						expandableContent={tool.content}
+						storageKey={rowStorageKey}
 					/>
 				)
 
@@ -259,6 +289,7 @@ export const ExtraToolBlock = memo(
 							</>
 						}
 						expandableContent={tool.content && tool.content.length > 80 ? tool.content : undefined}
+						storageKey={rowStorageKey}
 					/>
 				)
 
@@ -282,6 +313,7 @@ export const ExtraToolBlock = memo(
 						title={t("chat:extraTools.memoryAction", { action: tool.action ?? "save" })}
 						detail={tool.content ? <span>{tool.content}</span> : undefined}
 						expandableContent={tool.content && tool.content.length > 80 ? tool.content : undefined}
+						storageKey={rowStorageKey}
 					/>
 				)
 
@@ -297,6 +329,7 @@ export const ExtraToolBlock = memo(
 						}
 						detail={tool.processId ? <code className="text-[11px]">{tool.processId}</code> : undefined}
 						expandableContent={tool.content}
+						storageKey={rowStorageKey}
 					/>
 				)
 
@@ -317,6 +350,7 @@ export const ExtraToolBlock = memo(
 							</>
 						}
 						expandableContent={tool.prompt && tool.prompt.length > 80 ? tool.prompt : undefined}
+						storageKey={rowStorageKey}
 					/>
 				)
 			}
@@ -338,6 +372,7 @@ export const ExtraToolBlock = memo(
 						openFilePath={tool.path}
 						openFileLine={typeof tool.lineNumber === "number" ? tool.lineNumber : undefined}
 						expandableContent={tool.content}
+						storageKey={rowStorageKey}
 					/>
 				)
 			}
@@ -375,6 +410,7 @@ export const ExtraToolBlock = memo(
 						openFilePath={tool.path}
 						openFileLine={typeof tool.lineNumber === "number" ? tool.lineNumber : undefined}
 						expandableContent={tool.content}
+						storageKey={rowStorageKey}
 					/>
 				)
 			}
@@ -394,6 +430,7 @@ export const ExtraToolBlock = memo(
 						detail={target ? <span className="font-mono text-[11px]">{target}</span> : undefined}
 						openFilePath={tool.path}
 						expandableContent={tool.content}
+						storageKey={rowStorageKey}
 					/>
 				)
 			}

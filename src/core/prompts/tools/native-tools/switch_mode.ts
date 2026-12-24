@@ -1,6 +1,6 @@
 import type OpenAI from "openai"
 
-const SWITCH_MODE_DESCRIPTION = `Request to switch to a different mode. This tool allows modes to request switching to another mode when needed, such as switching to Code mode to make code changes. The user must approve the mode switch.`
+const SWITCH_MODE_DESCRIPTION = `Request to switch to a different mode when the current mode lacks the required capabilities (for example, switching out of a read-only mode like 'ask' or 'architect'). When already in 'auto' mode, stay in 'auto' instead of switching to 'code'. The user must approve the mode switch.`
 
 const MODE_SLUG_PARAMETER_DESCRIPTION = `Slug of the mode to switch to (e.g., code, ask, architect)`
 

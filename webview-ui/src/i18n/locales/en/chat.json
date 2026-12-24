@@ -23,7 +23,8 @@
 		"closeSearch": "Close search",
 		"renameChat": "Rename chat",
 		"titleLabel": "Title",
-		"promptLabel": "Prompt"
+		"promptLabel": "Prompt",
+		"fork": "Fork Conversation"
 	},
 	"unpin": "Unpin",
 	"pin": "Pin",
@@ -780,5 +781,7 @@
 		"defaultTitle": "Preview",
 		"copy": "Copy",
 		"openSource": "Source (.md)"
-	}
+	},
+	"forkConversation": "Fork Conversation",
+	"removeAttachment": "Remove attachment"
 }

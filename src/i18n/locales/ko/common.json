@@ -117,7 +117,9 @@
 			"completionError": "OpenAI Codex completion error: {{message}}"
 		},
 		"rooHistoryImport": "Roo Code 기록 가져오기 실패: {{error}}",
-		"invalid_requesty_url": "Requesty 기본 URL 설정이 올바르지 않습니다"
+		"invalid_requesty_url": "Requesty 기본 URL 설정이 올바르지 않습니다",
+		"fork_no_active_task": "포크할 활성 작업이 없습니다",
+		"fork_failed": "작업 포크 실패: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "체크포인트 복원에 실패해서 작업이 멈췄어. 다시 시작할까?",
@@ -155,7 +157,8 @@
 	},
 	"tasks": {
 		"incomplete": "작업 #{{taskNumber}} (미완료)",
-		"no_messages": "작업 #{{taskNumber}} (메시지 없음)"
+		"no_messages": "작업 #{{taskNumber}} (메시지 없음)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "제공자가 요청을 종료함"

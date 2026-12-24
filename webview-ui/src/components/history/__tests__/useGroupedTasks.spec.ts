@@ -594,3 +594,82 @@ describe("countAllSubtasks", () => {
 		expect(countAllSubtasks(nodes)).toBe(5)
 	})
 })
+
+describe("fork tree grouping", () => {
+	it("groups nested forks recursively by forkedFromTaskId and toggles fork expand state independently", () => {
+		const root = createMockTask({ id: "root", task: "Root chat", ts: 1000 })
+		const fork1 = createMockTask({ id: "fork-1", task: "Fork 1", forkedFromTaskId: "root", ts: 2000 })
+		const fork1Child = createMockTask({
+			id: "fork-1-1",
+			task: "Fork 1.1",
+			forkedFromTaskId: "fork-1",
+			ts: 3000,
+		})
+		const fork2 = createMockTask({ id: "fork-2", task: "Fork 2", forkedFromTaskId: "root", ts: 2500 })
+
+		const { result } = renderHook(() => useGroupedTasks([root, fork1, fork1Child, fork2], ""))
+
+		expect(result.current.groups).toHaveLength(1)
+		const group = result.current.groups[0]
+		expect(group.parent.id).toBe("root")
+		expect(group.subtasks).toHaveLength(0)
+		expect(group.forks).toHaveLength(2)
+		expect(group.forks![0].item.id).toBe("fork-2")
+		expect(group.forks![1].item.id).toBe("fork-1")
+		expect(group.forks![1].children[0].item.id).toBe("fork-1-1")
+		expect(group.isForksExpanded).toBe(false)
+
+		act(() => {
+			result.current.toggleForkExpand("root")
+		})
+		expect(result.current.groups[0].isForksExpanded).toBe(true)
+		expect(result.current.groups[0].forks![1].isExpanded).toBe(false)
+
+		act(() => {
+			result.current.toggleForkExpand("fork-1")
+		})
+		expect(result.current.groups[0].forks![1].isExpanded).toBe(true)
+	})
+
+	it("auto-expands ancestor branches for the active nested fork and sorts root by branch activity", () => {
+		const olderRoot = createMockTask({ id: "old-root", task: "Older root", ts: 1000 })
+		const activeNestedFork = createMockTask({
+			id: "nested-fork",
+			task: "Nested fork",
+			forkedFromTaskId: "mid-fork",
+			ts: 9000,
+		})
+		const midFork = createMockTask({
+			id: "mid-fork",
+			task: "Mid fork",
+			forkedFromTaskId: "old-root",
+			ts: 3000,
+		})
+		const newerUnrelated = createMockTask({ id: "unrelated", task: "Unrelated", ts: 5000 })
+
+		const { result } = renderHook(() =>
+			useGroupedTasks([olderRoot, midFork, activeNestedFork, newerUnrelated], "", "nested-fork"),
+		)
+
+		// old-root should sort ahead of unrelated because nested-fork has ts 9000
+		expect(result.current.groups.map((g) => g.parent.id)).toEqual(["old-root", "unrelated"])
+		expect(result.current.groups[0].isForksExpanded).toBe(true)
+		expect(result.current.groups[0].forks![0].isExpanded).toBe(true)
+	})
+
+	it("marks forks in search mode and promotes orphaned forks safely", () => {
+		const root = createMockTask({ id: "root", task: "Root", ts: 1000 })
+		const fork = createMockTask({ id: "fork", task: "Fork", forkedFromTaskId: "root", ts: 2000 })
+		const orphanFork = createMockTask({
+			id: "orphan-fork",
+			task: "Orphan Fork",
+			forkedFromTaskId: "missing",
+			ts: 3000,
+		})
+
+		const { result: searchRes } = renderHook(() => useGroupedTasks([root, fork, orphanFork], "fork"))
+		expect(searchRes.current.flatTasks?.find((t) => t.id === "fork")?.isFork).toBe(true)
+		expect(searchRes.current.flatTasks?.find((t) => t.id === "orphan-fork")?.isFork).toBe(false)
+		expect(searchRes.current.flatTasks?.find((t) => t.id === "root")?.isFork).toBe(false)
+	})
+})

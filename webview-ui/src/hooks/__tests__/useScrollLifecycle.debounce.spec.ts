@@ -168,4 +168,42 @@ describe("useScrollLifecycle debounced scroll command", () => {
 
 		expect(scrollToIndex).not.toHaveBeenCalled()
 	})
+
+	test("entering row-expansion disengages streaming auto-follow and viewport scroll never re-pins", () => {
+		const virtualizerRef = makeVirtualizerRef()
+		const containerRef = makeContainerRef()
+		const viewport = document.createElement("div")
+		Object.defineProperty(viewport, "scrollHeight", { value: 1200, configurable: true })
+		Object.defineProperty(viewport, "clientHeight", { value: 400, configurable: true })
+		viewport.scrollTop = 800
+		document.body.appendChild(viewport)
+		const viewportRef = { current: viewport }
+
+		const { result } = renderHook(() =>
+			useScrollLifecycle({
+				virtualizerRef: virtualizerRef.ref,
+				scrollContainerRef: containerRef,
+				scrollViewportRef: viewportRef,
+				itemCount: 5,
+				taskTs: 123,
+				isStreaming: true,
+				isHidden: false,
+				hasTask: true,
+			}),
+		)
+
+		enterAnchoredFollowing(result, virtualizerRef.scrollToIndex)
+
+		act(() => {
+			result.current.enterUserBrowsingHistory("row-expansion")
+			viewport.scrollTop = 650
+			result.current.handleViewportScroll()
+			result.current.handleContentResize()
+			result.current.handleRowHeightChange(true)
+		})
+
+		expect(result.current.scrollPhaseRef.current).toBe("USER_BROWSING_HISTORY")
+		expect(viewport.scrollTop).toBe(650)
+		expect(virtualizerRef.scrollToIndex).not.toHaveBeenCalled()
+	})
 })

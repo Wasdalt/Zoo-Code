@@ -121,7 +121,9 @@
 		"manual_url_auth_error": "Autenticació fallida",
 		"mode_import_failed": "Ha fallat la importació del mode: {{error}}",
 		"rooHistoryImport": "No s'ha pogut importar l'historial de Roo Code: {{error}}",
-		"invalid_requesty_url": "La configuració de l'URL base de Requesty no és vàlida"
+		"invalid_requesty_url": "La configuració de l'URL base de Requesty no és vàlida",
+		"fork_no_active_task": "No active task to fork",
+		"fork_failed": "Failed to fork task: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "Ha fallat la restauració del punt de control i la tasca està aturada. Vols reiniciar-la?",
@@ -163,7 +165,8 @@
 	},
 	"tasks": {
 		"incomplete": "Tasca #{{taskNumber}} (Incompleta)",
-		"no_messages": "Tasca #{{taskNumber}} (Sense missatges)"
+		"no_messages": "Tasca #{{taskNumber}} (Sense missatges)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "El proveïdor ha finalitzat la sol·licitud"

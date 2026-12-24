@@ -516,4 +516,51 @@ describe("FileChangesPanel", () => {
 			])
 		})
 	})
+
+	it("preserves loaded final content across unrelated message updates", () => {
+		const initialEdit: ClineMessage = {
+			type: "ask",
+			ask: "tool",
+			ts: 9000,
+			partial: false,
+			isAnswered: true,
+			text: JSON.stringify({
+				tool: "appliedDiff",
+				path: "src/foo.ts",
+				diff: "the recorded diff",
+				originalContent: "old line\n",
+			}),
+		}
+
+		const { rerender } = render(<FileChangesPanel clineMessages={[initialEdit]} taskId="task-stable" />)
+		fireEvent.click(screen.getByText("1 file(s) changed in this conversation").closest("button")!)
+		fireEvent.click(screen.getByTestId("accordian-toggle"))
+
+		act(() => {
+			window.dispatchEvent(
+				new MessageEvent("message", {
+					data: { type: "fileContent", fileContent: { path: "src/foo.ts", content: "new line\n" } },
+				}),
+			)
+		})
+
+		expect(screen.getByTestId("accordian-code")).toHaveTextContent("-old line")
+		expect(screen.getByTestId("accordian-code")).toHaveTextContent("+new line")
+		const readCallsBefore = mockPostMessage.mock.calls.filter(([m]) => m.type === "readFileContent").length
+
+		// Simulate streaming text arriving in the conversation (new clineMessages reference)
+		rerender(
+			<FileChangesPanel
+				clineMessages={[
+					initialEdit,
+					{ type: "say", say: "text", ts: 9005, text: "Streaming...", partial: true },
+				]}
+				taskId="task-stable"
+			/>,
+		)
+
+		expect(screen.getByTestId("accordian-code")).toHaveTextContent("-old line")
+		expect(screen.getByTestId("accordian-code")).toHaveTextContent("+new line")
+		expect(mockPostMessage.mock.calls.filter(([m]) => m.type === "readFileContent").length).toBe(readCallsBefore)
+	})
 })

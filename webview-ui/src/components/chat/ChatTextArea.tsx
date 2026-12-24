@@ -32,6 +32,7 @@ import { WebviewMessage } from "@roo/WebviewMessage"
 import { Mode, getAllModes } from "@roo/modes"
 
 import { vscode } from "@src/utils/vscode"
+import { registerImageNames } from "@src/utils/imageNames"
 import { useExtensionState } from "@src/context/ExtensionStateContext"
 import { useAppTranslation } from "@src/i18n/TranslationContext"
 import {
@@ -49,6 +50,7 @@ import { useRooPortal } from "@src/components/ui/hooks/useRooPortal"
 import { useSelectedModel } from "@src/components/ui/hooks/useSelectedModel"
 
 import Thumbnails from "../common/Thumbnails"
+import { AttachmentChip, extractTextMentions, removeTextMentionAt } from "./AttachmentChip"
 import { ModeSelector } from "./ModeSelector"
 import { ApiConfigSelector } from "./ApiConfigSelector"
 import { ModelSelector } from "./ModelSelector"
@@ -931,7 +933,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 					e.preventDefault()
 
 					const imagePromises = imageItems.map((item) => {
-						return new Promise<string | null>((resolve) => {
+						return new Promise<{ dataUrl: string; name?: string } | null>((resolve) => {
 							const blob = item.getAsFile()
 
 							if (!blob) {
@@ -947,7 +949,11 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 									resolve(null)
 								} else {
 									const result = reader.result
-									resolve(typeof result === "string" ? result : null)
+									resolve(
+										typeof result === "string"
+											? { dataUrl: result, name: blob.name || undefined }
+											: null,
+									)
 								}
 							}
 
@@ -955,10 +961,14 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 						})
 					})
 
-					const imageDataArray = await Promise.all(imagePromises)
-					const dataUrls = imageDataArray.filter((dataUrl): dataUrl is string => dataUrl !== null)
+					const imageEntries = (await Promise.all(imagePromises)).filter(
+						(entry): entry is { dataUrl: string; name?: string } => entry !== null,
+					)
+					const dataUrls = imageEntries.map((entry) => entry.dataUrl)
+					const fileNames = imageEntries.map((entry) => entry.name ?? "")
 
 					if (dataUrls.length > 0) {
+						registerImageNames(dataUrls, fileNames)
 						setSelectedImages((prevImages) => [...prevImages, ...dataUrls].slice(0, MAX_IMAGES_PER_MESSAGE))
 					} else {
 						console.warn(t("chat:noValidImages"))
@@ -1091,7 +1101,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 
 					if (!shouldDisableImages && imageFiles.length > 0) {
 						const imagePromises = imageFiles.map((file) => {
-							return new Promise<string | null>((resolve) => {
+							return new Promise<{ dataUrl: string; name: string } | null>((resolve) => {
 								const reader = new FileReader()
 
 								reader.onloadend = () => {
@@ -1100,7 +1110,9 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 										resolve(null)
 									} else {
 										const result = reader.result
-										resolve(typeof result === "string" ? result : null)
+										resolve(
+											typeof result === "string" ? { dataUrl: result, name: file.name } : null,
+										)
 									}
 								}
 
@@ -1108,10 +1120,14 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 							})
 						})
 
-						const imageDataArray = await Promise.all(imagePromises)
-						const dataUrls = imageDataArray.filter((dataUrl): dataUrl is string => dataUrl !== null)
+						const imageEntries = (await Promise.all(imagePromises)).filter(
+							(entry): entry is { dataUrl: string; name: string } => entry !== null,
+						)
+						const dataUrls = imageEntries.map((entry) => entry.dataUrl)
+						const fileNames = imageEntries.map((entry) => entry.name)
 
 						if (dataUrls.length > 0) {
+							registerImageNames(dataUrls, fileNames)
 							setSelectedImages((prevImages) =>
 								[...prevImages, ...dataUrls].slice(0, MAX_IMAGES_PER_MESSAGE),
 							)
@@ -1190,17 +1206,24 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 				setIsTtsPlaying(true)
 			} else if (message.type === "ttsStop") {
 				setIsTtsPlaying(false)
-			} else if (message.type === "selectedFiles" && !isEditMode && message.context !== "edit") {
-				if (message.filePaths?.length) {
-					insertMentionPaths(message.filePaths, true)
+			} else if (message.type === "selectedImages" || message.type === "selectedFiles") {
+				if (message.images?.length && message.imageNames?.length) {
+					registerImageNames(message.images, message.imageNames)
 				}
-				if (message.images?.length || message.filePaths?.length) {
-					setTimeout(() => textAreaRef.current?.focus(), 0)
+				if (message.type === "selectedFiles" && !isEditMode && message.context !== "edit") {
+					if (message.filePaths?.length) {
+						insertMentionPaths(message.filePaths, true)
+					}
+					if (message.images?.length || message.filePaths?.length) {
+						setTimeout(() => textAreaRef.current?.focus(), 0)
+					}
 				}
 			}
 		})
 
 		const showStop = !isEditMode && isStreaming
+		const attachedMentions = useMemo(() => extractTextMentions(normalizedInputValue), [normalizedInputValue])
+		const hasAttachments = selectedImages.length > 0 || attachedMentions.length > 0
 		const sendLabel = showStop
 			? t("chat:stop.title")
 			: t("chat:pressToSend", { keyCombination: sendKeyCombination })
@@ -1257,13 +1280,15 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 			<div
 				ref={composerCardRef}
 				className={cn(
-					"relative min-w-0 rounded-xl border border-vscode-foreground/10 bg-vscode-foreground/5 p-1.5",
+					"relative min-w-0 rounded-xl border border-vscode-foreground/10 bg-vscode-foreground/[0.04] p-1.5 transition-colors",
 					isEditMode ? "w-full" : "mx-2.5 mb-3",
 				)}>
 				<div
 					className={cn(
-						"zoo-composer-card @container/composer min-w-0 rounded-[10px] border bg-vscode-editor-background focus-within:border-vscode-focusBorder",
-						isDraggingOver ? "border-dashed border-vscode-focusBorder" : "border-vscode-foreground/15",
+						"zoo-composer-card @container/composer min-w-0 rounded-[10px] border bg-vscode-editor-background transition-colors focus-within:border-vscode-focusBorder focus-within:hover:border-vscode-focusBorder",
+						isDraggingOver
+							? "border-dashed border-vscode-focusBorder bg-vscode-focusBorder/5"
+							: "border-vscode-foreground/15",
 					)}>
 					<div
 						className="chat-text-area relative flex flex-col"
@@ -1325,25 +1350,53 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 							</div>
 						)}
 
-						{selectedImages.length > 0 && (
-							<Thumbnails
-								images={selectedImages}
-								setImages={setSelectedImages}
-								style={{
-									// Previews sit above the input, aligned with its text.
-									padding: "10px 12px 0",
-								}}
-							/>
+						{hasAttachments && (
+							<div
+								data-testid="composer-attachments-strip"
+								className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5 pb-1 bg-vscode-foreground/[0.02] rounded-t-[10px]">
+								{selectedImages.length > 0 && (
+									<Thumbnails
+										images={selectedImages}
+										size={32}
+										setImages={setSelectedImages}
+										className="py-0"
+									/>
+								)}
+								{attachedMentions.map((mention) => (
+									<AttachmentChip
+										key={`${mention.value}-${mention.start}`}
+										value={mention.value}
+										variant="tray"
+										removeLabel={t("chat:removeAttachment", {
+											defaultValue: "Remove attachment",
+										})}
+										onClick={() => vscode.postMessage({ type: "openMention", text: mention.value })}
+										onRemove={() => {
+											const nextValue = removeTextMentionAt(
+												normalizedInputValue,
+												mention.start,
+												mention.end,
+											)
+											setInputValue(nextValue)
+											setTimeout(() => textAreaRef.current?.focus(), 0)
+										}}
+									/>
+								))}
+							</div>
 						)}
 
-						<div className="relative flex min-h-0 overflow-hidden rounded-t-[9px]">
+						<div
+							className={cn(
+								"relative flex min-h-0 overflow-hidden",
+								!hasAttachments && "rounded-t-[9px]",
+							)}>
 							<div
 								ref={highlightLayerRef}
 								data-testid="highlight-layer"
 								aria-hidden="true"
 								className={cn(
 									COMPOSER_TEXT,
-									selectedImages.length > 0 ? "pt-2" : "pt-3",
+									hasAttachments ? "pt-2.5" : "pt-3",
 									"pointer-events-none absolute inset-0 z-10 overflow-hidden whitespace-pre-wrap break-words text-transparent forced-color-adjust-none",
 								)}
 							/>
@@ -1375,7 +1428,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 								autoFocus={document.hasFocus()}
 								className={cn(
 									COMPOSER_TEXT,
-									selectedImages.length > 0 ? "pt-2" : "pt-3",
+									hasAttachments ? "pt-2.5" : "pt-3",
 									"box-border min-h-[40px] w-full resize-none overflow-x-hidden overflow-y-auto border-0 bg-transparent text-vscode-input-foreground placeholder:text-vscode-descriptionForeground focus:outline-0 scrollbar-none scrollbar-hide",
 									isDraggingOver && "bg-vscode-focusBorder/5",
 								)}

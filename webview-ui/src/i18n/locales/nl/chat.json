@@ -23,7 +23,8 @@
 		"closeSearch": "Zoeken sluiten",
 		"renameChat": "Chat hernoemen",
 		"titleLabel": "Titel",
-		"promptLabel": "Prompt"
+		"promptLabel": "Prompt",
+		"fork": "Gesprek forken"
 	},
 	"unpin": "Losmaken",
 	"pin": "Vastmaken",
@@ -792,5 +793,7 @@
 		"defaultTitle": "Preview",
 		"copy": "Copy",
 		"openSource": "Source (.md)"
-	}
+	},
+	"forkConversation": "Gesprek forken",
+	"removeAttachment": "Bijlage verwijderen"
 }

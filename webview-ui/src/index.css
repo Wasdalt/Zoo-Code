@@ -284,9 +284,10 @@ body {
 .vscode-dark .zoo-composer-card {
 	background-color: color-mix(
 		in srgb,
-		var(--vscode-foreground) 5%,
+		var(--vscode-foreground) 6%,
 		var(--vscode-sideBar-background, var(--vscode-editor-background))
 	);
+	box-shadow: 0 2px 10px color-mix(in srgb, #000000 18%, transparent);
 }
 
 /* The positioning wrapper can overlap a different toolbar button after a resize. */
@@ -433,9 +434,10 @@ vscode-dropdown::part(listbox) {
 /* Context mentions */
 
 .mention-context-textarea-highlight {
-	background-color: color-mix(in srgb, var(--vscode-badge-foreground) 30%, transparent);
-	border-radius: 3px;
-	box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--vscode-badge-foreground) 30%, transparent);
+	background-color: color-mix(in srgb, var(--vscode-focusBorder, var(--vscode-badge-foreground)) 22%, transparent);
+	border-radius: 5px;
+	box-shadow: 0 0 0 0.5px
+		color-mix(in srgb, var(--vscode-focusBorder, var(--vscode-badge-foreground)) 32%, transparent);
 	color: transparent;
 }
 

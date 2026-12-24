@@ -31,6 +31,7 @@ function useChatRowStaticState() {
 }
 import { findMatchingResourceOrTemplate } from "@src/utils/mcp"
 import { vscode } from "@src/utils/vscode"
+import { registerImageNames } from "@src/utils/imageNames"
 import { formatPathTooltip } from "@src/utils/formatPathTooltip"
 
 import { ToolUseBlock, ToolUseBlockHeader } from "../common/ToolUseBlock"
@@ -81,12 +82,14 @@ import {
 	SquareTerminal,
 	Repeat2,
 	Split,
+	GitFork,
 	ArrowRight,
 	Check,
 	OctagonX,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PathTooltip } from "../ui/PathTooltip"
+import { StandardTooltip } from "../ui"
 import { OpenMarkdownPreviewButton } from "./OpenMarkdownPreviewButton"
 import { CopyIconButton } from "../common/CopyIconButton"
 import { SeeNewChangesButtons } from "./SeeNewChangesButtons"
@@ -94,6 +97,7 @@ import { BrowserActionToolBlock } from "./BrowserActionToolBlock"
 import { ExtraToolBlock, EXTRA_TOOL_KINDS } from "./ExtraToolBlock"
 import { OutsideWorkspaceBadge } from "./OutsideWorkspaceBadge"
 import { MessageModificationConfirmationDialog } from "./MessageModificationConfirmationDialog"
+import { useChatExpansion, useStepGroupTs } from "./ChatExpansionContext"
 
 // Helper function to get previous todos before a specific message
 function getPreviousTodos(messages: ClineMessage[], currentMessageTs: number): any[] {
@@ -456,13 +460,22 @@ const NewTaskToolRow = memo(({ message, tool }: { message: ClineMessage; tool: C
 	const currentMessageIndex = clineMessages.findIndex((msg) => msg.ts === message.ts)
 	const nextMessage = currentMessageIndex >= 0 ? clineMessages[currentMessageIndex + 1] : undefined
 	const isFollowedBySubtaskResult = nextMessage?.type === "say" && nextMessage?.say === "subtask_result"
-	const [isExpanded, setIsExpanded] = useState(message.isAnswered !== true)
+	const expansionCtx = useChatExpansion()
+	const stepGroupTs = useStepGroupTs()
+	const subtaskKey = `subtask:${message.ts}`
+	const [isExpanded, setIsExpanded] = useState(
+		() => expansionCtx?.getPersistedExpanded(subtaskKey) ?? message.isAnswered !== true,
+	)
 
 	if (message.isAnswered === true) {
 		return (
 			<div className="flex flex-col gap-1">
 				<div
-					onClick={() => setIsExpanded((prev) => !prev)}
+					onClick={() => {
+						const next = !isExpanded
+						expansionCtx?.setPersistedExpanded(subtaskKey, next, stepGroupTs)
+						setIsExpanded(next)
+					}}
 					className="group flex items-center gap-2 rounded-lg px-2 py-1 text-[13px] text-vscode-descriptionForeground hover:bg-vscode-foreground/[0.04] hover:text-vscode-foreground cursor-pointer select-none transition-colors">
 					<Split className="size-3.5 shrink-0 opacity-75" />
 					<span className="min-w-0 flex-1 truncate">
@@ -538,12 +551,21 @@ const SubtaskResultRow = memo(({ message }: { message: ClineMessage }) => {
 		currentTaskItem?.childIds ?? [],
 		currentTaskItem?.completedByChildId,
 	)
-	const [isExpanded, setIsExpanded] = useState((message.text?.length ?? 0) <= 280)
+	const expansionCtx = useChatExpansion()
+	const stepGroupTs = useStepGroupTs()
+	const subtaskResultKey = `subtask-result:${message.ts}`
+	const [isExpanded, setIsExpanded] = useState(
+		() => expansionCtx?.getPersistedExpanded(subtaskResultKey) ?? (message.text?.length ?? 0) <= 280,
+	)
 
 	return (
 		<div className="rounded-xl border border-vscode-panel-border/75 bg-vscode-foreground/[0.02] px-3 py-2">
 			<div
-				onClick={() => setIsExpanded((prev) => !prev)}
+				onClick={() => {
+					const next = !isExpanded
+					expansionCtx?.setPersistedExpanded(subtaskResultKey, next, stepGroupTs)
+					setIsExpanded(next)
+				}}
 				className="group flex items-center gap-1.5 text-[13px] font-medium text-vscode-foreground cursor-pointer select-none">
 				<Check className="size-3.5 shrink-0 text-vscode-charts-green" />
 				<span className="min-w-0 flex-1 truncate">{t("chat:subtasks.resultContent")}</span>
@@ -649,6 +671,7 @@ export const ChatRowContent = ({
 		const handleMessage = (event: MessageEvent) => {
 			const msg = event.data
 			if (msg.type === "selectedImages" && msg.context === "edit" && msg.messageTs === message.ts && isEditing) {
+				registerImageNames(msg.images, msg.imageNames)
 				setEditImages((prevImages) => appendImages(prevImages, msg.images, MAX_IMAGES_PER_MESSAGE))
 			}
 		}
@@ -657,10 +680,16 @@ export const ChatRowContent = ({
 		return () => window.removeEventListener("message", handleMessage)
 	}, [isEditing, message.ts])
 
+	const expansionCtx = useChatExpansion()
+	const stepGroupTs = useStepGroupTs()
+
 	// Memoized callback to prevent re-renders caused by inline arrow functions.
 	const handleToggleExpand = useCallback(() => {
+		if (!isExpanded) {
+			expansionCtx?.notifyUserExpanded(stepGroupTs)
+		}
 		onToggleExpand(message.ts)
-	}, [onToggleExpand, message.ts])
+	}, [expansionCtx, isExpanded, message.ts, onToggleExpand, stepGroupTs])
 
 	// Handle edit button click
 	const handleEditClick = useCallback(() => {
@@ -1787,6 +1816,7 @@ export const ChatRowContent = ({
 						isAnswered={message.isAnswered === true}
 						isPartial={Boolean(message.partial)}
 						isOutsideWorkspace={isNoProject}
+						messageTs={message.ts}
 					/>
 				)
 			default:
@@ -1797,6 +1827,7 @@ export const ChatRowContent = ({
 							isAsk={message.type === "ask"}
 							isAnswered={message.isAnswered === true}
 							isPartial={Boolean(message.partial)}
+							messageTs={message.ts}
 						/>
 					)
 				}
@@ -2002,6 +2033,21 @@ export const ChatRowContent = ({
 											className="opacity-60 group-hover:opacity-100 hover:opacity-100"
 										/>
 									)}
+									{Boolean(message.ts) && (
+										<StandardTooltip content={t("chat:forkConversation")}>
+											<button
+												type="button"
+												data-testid="fork-message-button"
+												aria-label={t("chat:forkConversation")}
+												className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border-0 bg-transparent p-0 text-vscode-descriptionForeground opacity-60 group-hover:opacity-100 transition-opacity hover:bg-vscode-toolbar-hoverBackground hover:text-vscode-foreground hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+												onClick={(e) => {
+													e.stopPropagation()
+													vscode.postMessage({ type: "forkTask", messageTs: message.ts })
+												}}>
+												<GitFork className="size-3.5 shrink-0" />
+											</button>
+										</StandardTooltip>
+									)}
 									<OpenMarkdownPreviewButton markdown={message.text} />
 								</div>
 							)}
@@ -2011,14 +2057,19 @@ export const ChatRowContent = ({
 					return (
 						<div className="group flex flex-col items-end">
 							{!isEditing && message.images && message.images.length > 0 && (
-								<Thumbnails images={message.images} size={64} style={{ marginBottom: "8px" }} />
+								<Thumbnails
+									images={message.images}
+									size={64}
+									className="justify-end py-0"
+									style={{ marginBottom: "6px" }}
+								/>
 							)}
 							<div
 								className={cn(
-									"overflow-hidden whitespace-pre-wrap",
+									"overflow-hidden whitespace-pre-wrap transition-colors",
 									isEditing
 										? "w-full rounded-xl border border-vscode-panel-border bg-vscode-editor-background text-vscode-editor-foreground"
-										: "max-w-[85%] rounded-xl bg-vscode-foreground/[0.08] px-3 py-1.5 text-vscode-foreground cursor-text",
+										: "max-w-[85%] rounded-xl bg-vscode-foreground/[0.08] hover:bg-vscode-foreground/[0.11] px-3.5 py-2 text-vscode-foreground cursor-text",
 								)}>
 								{isEditing ? (
 									<UserFeedbackEditArea
@@ -2163,6 +2214,21 @@ export const ChatRowContent = ({
 											tooltip={t("chat:copyAsMarkdown")}
 											className="opacity-60 group-hover:opacity-100 hover:opacity-100"
 										/>
+									)}
+									{Boolean(message.ts) && (
+										<StandardTooltip content={t("chat:forkConversation")}>
+											<button
+												type="button"
+												data-testid="fork-message-button"
+												aria-label={t("chat:forkConversation")}
+												className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border-0 bg-transparent p-0 text-vscode-descriptionForeground opacity-60 group-hover:opacity-100 transition-opacity hover:bg-vscode-toolbar-hoverBackground hover:text-vscode-foreground hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+												onClick={(e) => {
+													e.stopPropagation()
+													vscode.postMessage({ type: "forkTask", messageTs: message.ts })
+												}}>
+												<GitFork className="size-3.5 shrink-0" />
+											</button>
+										</StandardTooltip>
 									)}
 								</div>
 							)}
@@ -2399,11 +2465,23 @@ export const ChatRowContent = ({
 						case "memorySave":
 						case "readBackgroundOutput":
 						case "stopBackgroundCommand":
-							return <ExtraToolBlock tool={sayTool} isAsk={false} isPartial={Boolean(message.partial)} />
+							return (
+								<ExtraToolBlock
+									tool={sayTool}
+									isAsk={false}
+									isPartial={Boolean(message.partial)}
+									messageTs={message.ts}
+								/>
+							)
 						default:
 							if (EXTRA_TOOL_KINDS.has(sayTool.tool)) {
 								return (
-									<ExtraToolBlock tool={sayTool} isAsk={false} isPartial={Boolean(message.partial)} />
+									<ExtraToolBlock
+										tool={sayTool}
+										isAsk={false}
+										isPartial={Boolean(message.partial)}
+										messageTs={message.ts}
+									/>
 								)
 							}
 							return null

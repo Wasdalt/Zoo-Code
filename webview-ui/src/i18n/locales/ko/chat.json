@@ -23,7 +23,8 @@
 		"closeSearch": "검색 닫기",
 		"renameChat": "채팅 이름 변경",
 		"titleLabel": "제목",
-		"promptLabel": "프롬프트"
+		"promptLabel": "프롬프트",
+		"fork": "대화 포크"
 	},
 	"unpin": "고정 해제하기",
 	"pin": "고정하기",
@@ -785,5 +786,7 @@
 		"defaultTitle": "Preview",
 		"copy": "Copy",
 		"openSource": "Source (.md)"
-	}
+	},
+	"forkConversation": "대화 포크",
+	"removeAttachment": "첨부 파일 제거"
 }

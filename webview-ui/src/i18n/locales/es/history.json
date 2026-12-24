@@ -71,5 +71,12 @@
 	"noTasksInWorkspace": "No hay conversaciones en este espacio de trabajo",
 	"showAllConversations": "Mostrar todos los espacios",
 	"recentSection": "Recientes",
-	"earlierSection": "Anteriores"
+	"earlierSection": "Anteriores",
+	"forkTask": "Bifurcar conversación",
+	"forks_one": "{{count}} bifurcación",
+	"forks_many": "{{count}} bifurcaciones",
+	"forks_other": "{{count}} bifurcaciones",
+	"forkTag": "Bifurcación",
+	"expandForks": "Expandir bifurcaciones",
+	"collapseForks": "Contraer bifurcaciones"
 }

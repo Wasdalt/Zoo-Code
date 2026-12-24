@@ -23,7 +23,8 @@
 		"closeSearch": "關閉搜尋",
 		"renameChat": "重新命名對話",
 		"titleLabel": "標題",
-		"promptLabel": "提示詞"
+		"promptLabel": "提示詞",
+		"fork": "分支對話 (Fork)"
 	},
 	"unpin": "取消釘選",
 	"pin": "釘選",
@@ -776,5 +777,7 @@
 		"defaultTitle": "Preview",
 		"copy": "Copy",
 		"openSource": "Source (.md)"
-	}
+	},
+	"forkConversation": "分支對話 (Fork)",
+	"removeAttachment": "移除附件"
 }

@@ -3,6 +3,7 @@ import { useAppTranslation } from "@src/i18n/TranslationContext"
 import {
 	ChevronUp,
 	ChevronDown,
+	GitFork,
 	HardDriveDownload,
 	HardDriveUpload,
 	ListChevronsDownUp,
@@ -343,6 +344,22 @@ const TaskHeader = ({
 									</StandardTooltip>
 								</div>
 							)}
+							<StandardTooltip content={t("chat:task.fork")}>
+								<button
+									type="button"
+									data-testid="header-fork-task-button"
+									aria-label={t("chat:task.fork")}
+									onClick={() =>
+										vscode.postMessage({ type: "forkTask", taskId: currentTaskItem?.id })
+									}
+									className={cn(
+										"shrink-0 inline-flex items-center justify-center size-5 rounded-md border-0 transition-opacity cursor-pointer bg-transparent text-vscode-descriptionForeground hover:text-vscode-foreground",
+										enabledChatControlClassName,
+										"opacity-55 group-hover:opacity-90 hover:opacity-100 focus-visible:opacity-100",
+									)}>
+									<GitFork className="size-3.5" />
+								</button>
+							</StandardTooltip>
 							<StandardTooltip content={isTaskExpanded ? t("chat:task.collapse") : t("chat:task.expand")}>
 								<button
 									onClick={() => setIsTaskExpanded(!isTaskExpanded)}

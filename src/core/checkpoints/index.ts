@@ -20,7 +20,22 @@ import { assertRecordedCheckpoint } from "./recordedCheckpoint"
 
 const WARNING_THRESHOLD_MS = 5000
 
+let checkpointInitTimeoutWarnShown = false
+let gitNotInstalledWarnShown = false
+
+/** @internal Reset per-session warning suppression flags (tests only). */
+export function resetCheckpointWarningState() {
+	checkpointInitTimeoutWarnShown = false
+	gitNotInstalledWarnShown = false
+}
+
 function sendCheckpointInitWarn(task: Task, type?: "WAIT_TIMEOUT" | "INIT_TIMEOUT", timeout?: number) {
+	if (type) {
+		if (checkpointInitTimeoutWarnShown) {
+			return
+		}
+		checkpointInitTimeoutWarnShown = true
+	}
 	task.providerRef.deref()?.postMessageToWebview({
 		type: "checkpointInitWarning",
 		checkpointWarning: type && timeout ? { type, timeout } : undefined,
@@ -145,14 +160,17 @@ async function checkGitInstallation(
 			task.enableCheckpoints = false
 			task.checkpointServiceInitializing = false
 
-			// Show user-friendly notification
-			const selection = await vscode.window.showWarningMessage(
-				t("common:errors.git_not_installed"),
-				t("common:buttons.learn_more"),
-			)
+			// Show user-friendly notification once per session
+			if (!gitNotInstalledWarnShown) {
+				gitNotInstalledWarnShown = true
+				const selection = await vscode.window.showWarningMessage(
+					t("common:errors.git_not_installed"),
+					t("common:buttons.learn_more"),
+				)
 
-			if (selection === t("common:buttons.learn_more")) {
-				await vscode.env.openExternal(vscode.Uri.parse("https://git-scm.com/downloads"))
+				if (selection === t("common:buttons.learn_more")) {
+					await vscode.env.openExternal(vscode.Uri.parse("https://git-scm.com/downloads"))
+				}
 			}
 
 			return

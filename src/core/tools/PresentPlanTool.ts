@@ -54,11 +54,17 @@ export class PresentPlanTool extends BaseTool<"present_plan"> {
 
 			task.consecutiveMistakeCount = 0
 
+			const currentMode = await task.getTaskMode()
+			// Auto mode already holds full read/edit/command capabilities, so avoid
+			// overriding the user's selected mode with generic 'code' after plan approval.
+			const effectiveTargetMode =
+				currentMode === "auto" && cleanTargetMode === "code" ? undefined : cleanTargetMode
+
 			const payload: ClineSayTool = {
 				tool: "presentPlan",
 				planTitle: cleanTitle,
 				content: cleanPlan,
-				targetMode: cleanTargetMode,
+				targetMode: effectiveTargetMode,
 			}
 
 			const approved = await askApproval("tool", JSON.stringify(payload))
@@ -67,13 +73,10 @@ export class PresentPlanTool extends BaseTool<"present_plan"> {
 			}
 
 			let switchNote = ""
-			if (cleanTargetMode) {
-				const currentMode = await task.getTaskMode()
-				if (currentMode !== cleanTargetMode) {
-					await provider?.handleModeSwitch(cleanTargetMode)
-					const targetModeConfig = getModeBySlug(cleanTargetMode, state?.customModes)
-					switchNote = ` Switched mode to '${targetModeConfig?.name ?? cleanTargetMode}'.`
-				}
+			if (effectiveTargetMode && currentMode !== effectiveTargetMode) {
+				await provider?.handleModeSwitch(effectiveTargetMode)
+				const targetModeConfig = getModeBySlug(effectiveTargetMode, state?.customModes)
+				switchNote = ` Switched mode to '${targetModeConfig?.name ?? effectiveTargetMode}'.`
 			}
 
 			pushToolResult(

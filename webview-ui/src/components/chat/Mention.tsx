@@ -1,6 +1,7 @@
 import { mentionRegexGlobal } from "@roo/context-mentions"
 
 import { vscode } from "../../utils/vscode"
+import { AttachmentChip } from "./AttachmentChip"
 
 interface MentionProps {
 	text?: string
@@ -17,14 +18,15 @@ export const Mention = ({ text, withShadow = false }: MentionProps) => {
 			// This is regular text.
 			return part
 		} else {
-			// This is a mention.
+			// This is a mention rendered as a compact attachment chip.
 			return (
-				<span
+				<AttachmentChip
 					key={index}
-					className={`${withShadow ? "mention-context-highlight-with-shadow" : "mention-context-highlight"} text-[0.9em] cursor-pointer`}
-					onClick={() => vscode.postMessage({ type: "openMention", text: part })}>
-					@{part}
-				</span>
+					value={part}
+					variant="inline"
+					className={withShadow ? "shadow-[0_0_0_0.5px_rgba(255,255,255,0.14)]" : undefined}
+					onClick={() => vscode.postMessage({ type: "openMention", text: part })}
+				/>
 			)
 		}
 	})

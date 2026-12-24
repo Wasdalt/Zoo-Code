@@ -193,6 +193,32 @@ describe("GetDiagnosticsTool, CodeNavigationTool, and PresentPlanTool", () => {
 		expect(pushToolResult).toHaveBeenCalledWith(expect.stringContaining("approved"))
 	})
 
+	it("keeps auto mode instead of switching to code when plan approval carries target_mode 'code'", async () => {
+		const handleModeSwitch = vi.fn().mockResolvedValue(undefined)
+		const tool = new PresentPlanTool()
+		const task = makeTask({
+			getTaskMode: vi.fn().mockResolvedValue("auto"),
+			providerRef: new WeakRef({
+				getState: vi.fn().mockResolvedValue({ customModes: [] }),
+				handleModeSwitch,
+			}),
+		})
+		const pushToolResult = vi.fn()
+		const askApproval = vi.fn().mockResolvedValue(true)
+		const callbacks: ToolCallbacks = {
+			askApproval,
+			handleError: vi.fn(),
+			pushToolResult,
+			toolCallId: "plan-auto-1",
+		}
+
+		await tool.execute({ title: "Fix issue", plan: "1. Update handler", target_mode: "code" }, task, callbacks)
+
+		expect(askApproval).toHaveBeenCalledWith("tool", expect.not.stringContaining('"targetMode":"code"'))
+		expect(handleModeSwitch).not.toHaveBeenCalled()
+		expect(pushToolResult).toHaveBeenCalledWith(expect.stringContaining("approved"))
+	})
+
 	it("returns hover signatures and incoming call hierarchy with workspace filtering", async () => {
 		const tool = new CodeNavigationTool()
 		const task = makeTask()

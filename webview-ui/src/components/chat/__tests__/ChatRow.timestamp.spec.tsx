@@ -2,6 +2,7 @@ import React from "react"
 import { fireEvent, render, screen } from "@/utils/test-utils"
 import type { ClineMessage } from "@roo-code/types"
 
+import { vscode } from "@src/utils/vscode"
 import { ChatRowContent } from "../ChatRow"
 
 vi.mock("@src/utils/vscode", () => ({ vscode: { postMessage: vi.fn() } }))
@@ -184,6 +185,64 @@ describe("ChatRow – message timestamp", () => {
 		it("shows nothing for an assistant message with an invalid timestamp", () => {
 			renderRow({ ts: 0, type: "say", say: "text", text: "no time" })
 			expect(screen.queryByTestId("message-timestamp")).toBeNull()
+			expect(screen.queryByTestId("fork-message-button")).toBeNull()
+		})
+
+		it("renders a fork button on completed assistant text and completion_result messages", () => {
+			const textTs = 1_700_000_001_000
+			const { rerender } = renderRow({
+				ts: textTs,
+				type: "say",
+				say: "text",
+				text: "intermediate answer",
+				partial: true,
+			})
+			expect(screen.queryByTestId("fork-message-button")).toBeNull()
+
+			rerender(
+				<ChatRowContent
+					message={{
+						ts: textTs,
+						type: "say",
+						say: "text",
+						text: "intermediate answer",
+						partial: false,
+					}}
+					isExpanded={false}
+					isLast={false}
+					isStreaming={false}
+					onToggleExpand={() => {}}
+					onSuggestionClick={() => {}}
+					onBatchFileResponse={() => {}}
+					onFollowUpUnmount={() => {}}
+					isFollowUpAnswered={false}
+				/>,
+			)
+			fireEvent.click(screen.getByTestId("fork-message-button"))
+			expect(vscode.postMessage).toHaveBeenCalledWith({ type: "forkTask", messageTs: textTs })
+
+			const completionTs = 1_700_000_002_000
+			rerender(
+				<ChatRowContent
+					message={{
+						ts: completionTs,
+						type: "say",
+						say: "completion_result",
+						text: "done",
+						partial: false,
+					}}
+					isExpanded={false}
+					isLast={false}
+					isStreaming={false}
+					onToggleExpand={() => {}}
+					onSuggestionClick={() => {}}
+					onBatchFileResponse={() => {}}
+					onFollowUpUnmount={() => {}}
+					isFollowUpAnswered={false}
+				/>,
+			)
+			fireEvent.click(screen.getByTestId("fork-message-button"))
+			expect(vscode.postMessage).toHaveBeenCalledWith({ type: "forkTask", messageTs: completionTs })
 		})
 	})
 

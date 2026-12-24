@@ -117,7 +117,9 @@
 			"completionError": "OpenAI Codex completion error: {{message}}"
 		},
 		"rooHistoryImport": "Không thể nhập lịch sử Roo Code: {{error}}",
-		"invalid_requesty_url": "Cài đặt URL cơ sở Requesty không hợp lệ"
+		"invalid_requesty_url": "Cài đặt URL cơ sở Requesty không hợp lệ",
+		"fork_no_active_task": "Không có tác vụ đang hoạt động để phân nhánh",
+		"fork_failed": "Không thể phân nhánh tác vụ: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "Khôi phục điểm kiểm tra thất bại và tác vụ đã dừng. Bạn muốn khởi động lại tác vụ không?",
@@ -155,7 +157,8 @@
 	},
 	"tasks": {
 		"incomplete": "Nhiệm vụ #{{taskNumber}} (Chưa hoàn thành)",
-		"no_messages": "Nhiệm vụ #{{taskNumber}} (Không có tin nhắn)"
+		"no_messages": "Nhiệm vụ #{{taskNumber}} (Không có tin nhắn)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "Nhà cung cấp đã kết thúc yêu cầu"

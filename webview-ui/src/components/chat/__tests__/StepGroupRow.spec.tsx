@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import type { ClineMessage } from "@roo-code/types"
 
+import { ChatExpansionProvider, useStepGroupTs, useChatExpansion } from "../ChatExpansionContext"
 import { StepGroupRow } from "../StepGroupRow"
 import type { StepGroupItem } from "@src/utils/stepGrouping"
 
@@ -214,5 +215,41 @@ describe("StepGroupRow", () => {
 		expect(screen.getByRole("button")).toBe(buttonBefore)
 		expect(renderSpyA).not.toHaveBeenCalled()
 		expect(renderSpyB).not.toHaveBeenCalled()
+	})
+
+	it("notifies parent ChatExpansionProvider with stepGroupTs when a nested item expands", () => {
+		const onUserExpanded = vi.fn()
+		const group: StepGroupItem = {
+			kind: "step_group",
+			ts: 5000,
+			endTs: 6000,
+			type: "say",
+			isActive: true,
+			messages: [makeMsg({ ts: 5000, ask: "command", type: "ask", text: "echo hi", isAnswered: true })],
+		}
+
+		const NestedExpandable = () => {
+			const ctx = useChatExpansion()
+			const groupTs = useStepGroupTs()
+			return (
+				<button type="button" data-testid="nested-expand" onClick={() => ctx?.notifyUserExpanded(groupTs)}>
+					expand
+				</button>
+			)
+		}
+
+		render(
+			<ChatExpansionProvider taskId={1} onUserExpanded={onUserExpanded}>
+				<StepGroupRow
+					group={group}
+					isExpanded={true}
+					onToggleExpand={vi.fn()}
+					renderMessage={() => <NestedExpandable />}
+				/>
+			</ChatExpansionProvider>,
+		)
+
+		fireEvent.click(screen.getByTestId("nested-expand"))
+		expect(onUserExpanded).toHaveBeenCalledWith(5000)
 	})
 })

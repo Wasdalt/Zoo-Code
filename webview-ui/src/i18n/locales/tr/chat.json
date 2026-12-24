@@ -23,7 +23,8 @@
 		"closeSearch": "Aramayı kapat",
 		"renameChat": "Sohbeti yeniden adlandır",
 		"titleLabel": "Başlık",
-		"promptLabel": "İstem"
+		"promptLabel": "İstem",
+		"fork": "Konuşmayı Çatalla (Fork)"
 	},
 	"unpin": "Sabitlemeyi iptal et",
 	"pin": "Sabitle",
@@ -793,5 +794,7 @@
 		"defaultTitle": "Preview",
 		"copy": "Copy",
 		"openSource": "Source (.md)"
-	}
+	},
+	"forkConversation": "Konuşmayı Çatalla (Fork)",
+	"removeAttachment": "Eki kaldır"
 }

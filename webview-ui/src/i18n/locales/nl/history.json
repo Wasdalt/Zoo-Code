@@ -60,5 +60,11 @@
 	"noTasksInWorkspace": "Geen gesprekken in deze werkruimte",
 	"showAllConversations": "Alle werkruimten tonen",
 	"recentSection": "Recent",
-	"earlierSection": "Eerder"
+	"earlierSection": "Eerder",
+	"forkTask": "Gesprek forken",
+	"forks_one": "{{count}} fork",
+	"forks_other": "{{count}} forks",
+	"forkTag": "Fork",
+	"expandForks": "Forks uitvouwen",
+	"collapseForks": "Forks samenvouwen"
 }

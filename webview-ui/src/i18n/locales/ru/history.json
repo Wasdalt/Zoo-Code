@@ -68,5 +68,13 @@
 	"noTasksInWorkspace": "В этой рабочей области пока нет бесед",
 	"showAllConversations": "Показать все области",
 	"recentSection": "Недавние",
-	"earlierSection": "Ранее"
+	"earlierSection": "Ранее",
+	"forkTask": "Создать форк чата",
+	"forks_one": "{{count}} форк",
+	"forks_few": "{{count}} форка",
+	"forks_many": "{{count}} форков",
+	"forks_other": "{{count}} форка",
+	"forkTag": "Форк",
+	"expandForks": "Развернуть форки",
+	"collapseForks": "Свернуть форки"
 }

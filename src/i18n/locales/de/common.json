@@ -117,7 +117,9 @@
 		"manual_url_auth_failed": "Manuelle URL-Authentifizierung fehlgeschlagen",
 		"manual_url_auth_error": "Authentifizierung fehlgeschlagen",
 		"rooHistoryImport": "Fehler beim Importieren des Roo Code-Verlaufs: {{error}}",
-		"invalid_requesty_url": "Ungültige Einstellung für die Requesty-Basis-URL"
+		"invalid_requesty_url": "Ungültige Einstellung für die Requesty-Basis-URL",
+		"fork_no_active_task": "Keine aktive Aufgabe zum Forken",
+		"fork_failed": "Fehler beim Forken der Aufgabe: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "Das Wiederherstellen des Checkpoints ist fehlgeschlagen und die Aufgabe wurde angehalten. Möchtest du sie neu starten?",
@@ -157,7 +159,8 @@
 	},
 	"tasks": {
 		"incomplete": "Aufgabe #{{taskNumber}} (Unvollständig)",
-		"no_messages": "Aufgabe #{{taskNumber}} (Keine Nachrichten)"
+		"no_messages": "Aufgabe #{{taskNumber}} (Keine Nachrichten)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "Der Anbieter hat die Anfrage beendet"

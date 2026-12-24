@@ -60,5 +60,11 @@
 	"noTasksInWorkspace": "No conversations in this workspace",
 	"showAllConversations": "Show all workspaces",
 	"recentSection": "Recent",
-	"earlierSection": "Earlier"
+	"earlierSection": "Earlier",
+	"forkTask": "Fork Conversation",
+	"forks_one": "{{count}} fork",
+	"forks_other": "{{count}} forks",
+	"forkTag": "Fork",
+	"expandForks": "Expand forks",
+	"collapseForks": "Collapse forks"
 }

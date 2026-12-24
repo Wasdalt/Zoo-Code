@@ -24,6 +24,7 @@ import CodeBlock from "@src/components/common/CodeBlock"
 
 import { CommandPatternSelector } from "./CommandPatternSelector"
 import { TerminalOutput } from "./TerminalOutput"
+import { useChatExpansion, useStepGroupTs } from "./ChatExpansionContext"
 
 // Module-level cache of the most recent status for each executionId. Populated
 // by every onMessage handler so that a CommandExecution component that mounts
@@ -74,9 +75,36 @@ export const CommandExecution = ({
 
 	const { command, output: parsedOutput } = useMemo(() => parseCommandAndOutput(text), [text])
 
-	// Apply the preference on mount. Manual toggles remain in control afterwards.
-	const [isExpanded, setIsExpanded] = useState(!collapseCommandOutputByDefault && terminalShellIntegrationDisabled)
-	const [isCompactExpanded, setIsCompactExpanded] = useState(false)
+	const expansionCtx = useChatExpansion()
+	const stepGroupTs = useStepGroupTs()
+	const outputStorageKey = `cmd-output:${executionId}`
+	const compactStorageKey = `cmd-compact:${executionId}`
+
+	// Apply the preference on mount unless the user already toggled this execution row in this chat.
+	const [isExpanded, setIsExpanded] = useState(
+		() =>
+			expansionCtx?.getPersistedExpanded(outputStorageKey) ??
+			(!collapseCommandOutputByDefault && terminalShellIntegrationDisabled),
+	)
+	const [isCompactExpanded, setIsCompactExpanded] = useState(
+		() => expansionCtx?.getPersistedExpanded(compactStorageKey) ?? false,
+	)
+
+	const handleSetExpanded = useCallback(
+		(next: boolean) => {
+			expansionCtx?.setPersistedExpanded(outputStorageKey, next, stepGroupTs)
+			setIsExpanded(next)
+		},
+		[expansionCtx, outputStorageKey, stepGroupTs],
+	)
+
+	const handleSetCompactExpanded = useCallback(
+		(next: boolean) => {
+			expansionCtx?.setPersistedExpanded(compactStorageKey, next, stepGroupTs)
+			setIsCompactExpanded(next)
+		},
+		[expansionCtx, compactStorageKey, stepGroupTs],
+	)
 	const [streamingOutput, setStreamingOutput] = useState("")
 	// Initialize from the module-level cache so that components mounting after
 	// the "started" event was delivered still show the running indicator.
@@ -211,7 +239,7 @@ export const CommandExecution = ({
 	if (showCompactSummary) {
 		return (
 			<div
-				onClick={() => setIsCompactExpanded(true)}
+				onClick={() => handleSetCompactExpanded(true)}
 				title={command}
 				className="group flex items-center gap-2 rounded-lg px-2 py-0.5 text-[13px] text-vscode-descriptionForeground hover:bg-vscode-foreground/[0.04] hover:text-vscode-foreground cursor-pointer select-none transition-colors">
 				<span className="w-[88px] shrink-0 truncate text-[12px] text-vscode-descriptionForeground/80">
@@ -313,7 +341,7 @@ export const CommandExecution = ({
 							</div>
 						)}
 						{output.length > 0 && (
-							<Button variant="ghost" size="icon" onClick={() => setIsExpanded(!isExpanded)}>
+							<Button variant="ghost" size="icon" onClick={() => handleSetExpanded(!isExpanded)}>
 								<ChevronDown
 									className={cn(
 										"size-4 transition-transform duration-300",
@@ -323,7 +351,7 @@ export const CommandExecution = ({
 							</Button>
 						)}
 						{compact && isCompactExpanded && (
-							<Button variant="ghost" size="icon" onClick={() => setIsCompactExpanded(false)}>
+							<Button variant="ghost" size="icon" onClick={() => handleSetCompactExpanded(false)}>
 								<ChevronDown className="size-4 rotate-180" />
 							</Button>
 						)}

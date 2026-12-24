@@ -11,7 +11,12 @@ async function readImageAsDataUrl(imagePath: string): Promise<string> {
 	return `data:${mimeType};base64,${base64}`
 }
 
-export async function selectImages(): Promise<string[]> {
+export interface SelectedImagesResult {
+	images: string[]
+	imageNames: string[]
+}
+
+export async function selectImagesWithNames(): Promise<SelectedImagesResult> {
 	const options: vscode.OpenDialogOptions = {
 		canSelectMany: true,
 		openLabel: "Select",
@@ -23,14 +28,22 @@ export async function selectImages(): Promise<string[]> {
 	const fileUris = await vscode.window.showOpenDialog(options)
 
 	if (!fileUris || fileUris.length === 0) {
-		return []
+		return { images: [], imageNames: [] }
 	}
 
-	return await Promise.all(fileUris.map((uri) => readImageAsDataUrl(uri.fsPath)))
+	const images = await Promise.all(fileUris.map((uri) => readImageAsDataUrl(uri.fsPath)))
+	const imageNames = fileUris.map((uri) => path.basename(uri.fsPath))
+	return { images, imageNames }
+}
+
+export async function selectImages(): Promise<string[]> {
+	const { images } = await selectImagesWithNames()
+	return images
 }
 
 export interface SelectedFilesResult {
 	images: string[]
+	imageNames?: string[]
 	filePaths: string[]
 }
 
@@ -47,22 +60,24 @@ export async function selectFiles(allowImages: boolean): Promise<SelectedFilesRe
 	})
 
 	if (!fileUris || fileUris.length === 0) {
-		return { images: [], filePaths: [] }
+		return { images: [], imageNames: [], filePaths: [] }
 	}
 
 	const images: string[] = []
+	const imageNames: string[] = []
 	const filePaths: string[] = []
 
 	for (const uri of fileUris) {
 		const ext = path.extname(uri.fsPath).toLowerCase()
 		if (allowImages && IMAGE_EXTENSIONS.has(ext)) {
 			images.push(await readImageAsDataUrl(uri.fsPath))
+			imageNames.push(path.basename(uri.fsPath))
 		} else {
 			filePaths.push(uri.fsPath)
 		}
 	}
 
-	return { images, filePaths }
+	return { images, imageNames, filePaths }
 }
 
 function getMimeType(filePath: string): string {

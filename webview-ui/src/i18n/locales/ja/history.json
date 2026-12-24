@@ -56,5 +56,10 @@
 	"noTasksInWorkspace": "このワークスペースに会話はありません",
 	"showAllConversations": "すべてのワークスペースを表示",
 	"recentSection": "最近",
-	"earlierSection": "以前"
+	"earlierSection": "以前",
+	"forkTask": "会話をフォーク",
+	"forks_other": "{{count}} 件のフォーク",
+	"forkTag": "フォーク",
+	"expandForks": "フォークを展開",
+	"collapseForks": "フォークを折りたたむ"
 }

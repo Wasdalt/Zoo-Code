@@ -67,5 +67,11 @@
 	"noTasksInWorkspace": "Keine Unterhaltungen in diesem Arbeitsbereich",
 	"showAllConversations": "Alle Arbeitsbereiche anzeigen",
 	"recentSection": "Aktuell",
-	"earlierSection": "Früher"
+	"earlierSection": "Früher",
+	"forkTask": "Unterhaltung forken",
+	"forks_one": "{{count}} Fork",
+	"forks_other": "{{count}} Forks",
+	"forkTag": "Fork",
+	"expandForks": "Forks ausklappen",
+	"collapseForks": "Forks einklappen"
 }

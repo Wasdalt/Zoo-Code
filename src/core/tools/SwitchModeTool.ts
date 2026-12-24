@@ -48,6 +48,15 @@ export class SwitchModeTool extends BaseTool<"switch_mode"> {
 				return
 			}
 
+			if (currentMode === "auto" && mode_slug === "code") {
+				task.recordToolError("switch_mode")
+				task.didToolFailInCurrentTurn = true
+				pushToolResult(
+					"Staying in Auto mode: Auto mode already includes full file editing, command, and tool capabilities, so switching to Code mode is unnecessary.",
+				)
+				return
+			}
+
 			const completeMessage = JSON.stringify({ tool: "switchMode", mode: mode_slug, reason })
 			const didApprove = await askApproval("tool", completeMessage)
 

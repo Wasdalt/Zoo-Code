@@ -56,5 +56,10 @@
 	"noTasksInWorkspace": "이 작업 영역에 대화가 없습니다",
 	"showAllConversations": "모든 작업 영역 표시",
 	"recentSection": "최근",
-	"earlierSection": "이전"
+	"earlierSection": "이전",
+	"forkTask": "대화 포크",
+	"forks_other": "포크 {{count}}개",
+	"forkTag": "포크",
+	"expandForks": "포크 펼치기",
+	"collapseForks": "포크 접기"
 }

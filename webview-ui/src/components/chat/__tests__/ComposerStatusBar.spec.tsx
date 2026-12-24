@@ -155,4 +155,52 @@ describe("ComposerStatusBar", () => {
 		)
 		expect(screen.queryByTestId("composer-compact-trigger")).not.toBeInTheDocument()
 	})
+
+	it("hides empty check counter when command outputs lack exit codes and hides empty subagents when a plan exists", () => {
+		const messages: ClineMessage[] = [
+			msg({ ts: 1000, type: "ask", ask: "command", text: "ls -la", isAnswered: true }),
+			msg({ ts: 1100, type: "say", say: "command_output", text: "total 12" }),
+		]
+		const todos: TodoItem[] = [
+			{ id: "1", content: "Done item", status: "completed" },
+			{ id: "2", content: "Active item", status: "in_progress" },
+		]
+
+		render(
+			<ComposerStatusBar
+				messages={messages}
+				todos={todos}
+				mode="code"
+				isTaskRunning={true}
+				isWaitingForUserAction={false}
+			/>,
+		)
+
+		expect(screen.queryByTestId("composer-status-checks")).not.toBeInTheDocument()
+
+		fireEvent.click(screen.getByTestId("composer-status-trigger"))
+		const menu = screen.getByTestId("composer-status-menu")
+		expect(menu).not.toHaveTextContent("chat:composerStatus.noSubagents")
+		expect(menu).toHaveTextContent("Done item")
+		expect(screen.getByText("Done item").closest("li")).not.toHaveClass("line-through")
+	})
+
+	it("shows check counter when command outputs report real exit codes", () => {
+		const messages: ClineMessage[] = [
+			msg({ ts: 1000, type: "ask", ask: "command", text: "pnpm test", isAnswered: true }),
+			msg({ ts: 1100, type: "say", say: "command_output", text: "Exit code: 0\nAll passed" }),
+		]
+
+		render(
+			<ComposerStatusBar
+				messages={messages}
+				todos={[]}
+				mode="code"
+				isTaskRunning={false}
+				isWaitingForUserAction={false}
+			/>,
+		)
+
+		expect(screen.getByTestId("composer-status-checks")).toHaveTextContent("1/1")
+	})
 })

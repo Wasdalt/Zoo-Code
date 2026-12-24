@@ -5,6 +5,7 @@ import { useExtensionState } from "@src/context/ExtensionStateContext"
 import MarkdownBlock from "../common/MarkdownBlock"
 import { ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useChatExpansion, useStepGroupTs } from "./ChatExpansionContext"
 
 interface ReasoningBlockProps {
 	content: string
@@ -14,19 +15,27 @@ interface ReasoningBlockProps {
 	metadata?: any
 }
 
-export const ReasoningBlock = ({ content, isStreaming, isLast }: ReasoningBlockProps) => {
+export const ReasoningBlock = ({ content, ts, isStreaming, isLast }: ReasoningBlockProps) => {
 	const { t } = useAppTranslation()
 	const { reasoningBlockCollapsed } = useExtensionState()
+	const expansionCtx = useChatExpansion()
+	const stepGroupTs = useStepGroupTs()
+	const storageKey = `reasoning:${ts}`
 
-	const [isCollapsed, setIsCollapsed] = useState(reasoningBlockCollapsed)
+	const [isCollapsed, setIsCollapsed] = useState(() => {
+		const persistedExpanded = expansionCtx?.getPersistedExpanded(storageKey)
+		return persistedExpanded !== undefined ? !persistedExpanded : reasoningBlockCollapsed
+	})
 
 	const startTimeRef = useRef<number>(Date.now())
 	const [elapsed, setElapsed] = useState<number>(0)
 	const contentRef = useRef<HTMLDivElement>(null)
 
 	useEffect(() => {
-		setIsCollapsed(reasoningBlockCollapsed)
-	}, [reasoningBlockCollapsed])
+		if (expansionCtx?.getPersistedExpanded(storageKey) === undefined) {
+			setIsCollapsed(reasoningBlockCollapsed)
+		}
+	}, [expansionCtx, reasoningBlockCollapsed, storageKey])
 
 	useEffect(() => {
 		if (isLast && isStreaming) {
@@ -41,7 +50,9 @@ export const ReasoningBlock = ({ content, isStreaming, isLast }: ReasoningBlockP
 	const secondsLabel = t("chat:reasoning.seconds", { count: seconds })
 
 	const handleToggle = () => {
-		setIsCollapsed(!isCollapsed)
+		const nextCollapsed = !isCollapsed
+		expansionCtx?.setPersistedExpanded(storageKey, !nextCollapsed, stepGroupTs)
+		setIsCollapsed(nextCollapsed)
 	}
 
 	return (

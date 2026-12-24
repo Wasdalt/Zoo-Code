@@ -122,7 +122,9 @@
 			"completionError": "OpenAI Codex completion error: {{message}}"
 		},
 		"rooHistoryImport": "导入 Roo Code 历史记录失败：{{error}}",
-		"invalid_requesty_url": "Requesty 基础 URL 设置无效"
+		"invalid_requesty_url": "Requesty 基础 URL 设置无效",
+		"fork_no_active_task": "没有可分支的活动任务",
+		"fork_failed": "分支任务失败：{{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "存档点恢复失败，任务已停止。要重新启动任务吗？",
@@ -160,7 +162,8 @@
 	},
 	"tasks": {
 		"incomplete": "任务 #{{taskNumber}} (未完成)",
-		"no_messages": "任务 #{{taskNumber}} (无消息)"
+		"no_messages": "任务 #{{taskNumber}} (无消息)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "提供方终止了请求"

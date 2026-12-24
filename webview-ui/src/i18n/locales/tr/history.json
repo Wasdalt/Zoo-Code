@@ -60,5 +60,11 @@
 	"noTasksInWorkspace": "Bu çalışma alanında sohbet yok",
 	"showAllConversations": "Tüm çalışma alanlarını göster",
 	"recentSection": "Son",
-	"earlierSection": "Önceki"
+	"earlierSection": "Önceki",
+	"forkTask": "Konuşmayı Çatalla (Fork)",
+	"forks_one": "{{count}} çatal",
+	"forks_other": "{{count}} çatal",
+	"forkTag": "Çatal",
+	"expandForks": "Çatalları genişlet",
+	"collapseForks": "Çatalları daralt"
 }

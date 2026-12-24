@@ -94,7 +94,7 @@ import { Terminal } from "../../integrations/terminal/Terminal"
 import { TerminalRegistry } from "../../integrations/terminal/TerminalRegistry"
 import { openFile } from "../../integrations/misc/open-file"
 import { openImage, saveImage } from "../../integrations/misc/image-handler"
-import { selectFiles, selectImages } from "../../integrations/misc/process-images"
+import { selectFiles, selectImagesWithNames } from "../../integrations/misc/process-images"
 import { getTheme } from "../../integrations/theme/getTheme"
 import { searchWorkspaceFiles } from "../../services/search/file-search"
 import { fileExistsAtPath } from "../../utils/fs"
@@ -1712,10 +1712,11 @@ export const webviewMessageHandler = async (
 			await provider.postStateToWebview()
 			break
 		case "selectImages":
-			const images = await selectImages()
+			const selectedImgs = await selectImagesWithNames()
 			await provider.postMessageToWebview({
 				type: "selectedImages",
-				images,
+				images: selectedImgs.images,
+				imageNames: selectedImgs.imageNames,
 				context: message.context,
 				messageTs: message.messageTs,
 			})
@@ -1725,6 +1726,7 @@ export const webviewMessageHandler = async (
 			await provider.postMessageToWebview({
 				type: "selectedFiles",
 				images: selected.images,
+				imageNames: selected.imageNames,
 				filePaths: selected.filePaths,
 				context: message.context,
 				messageTs: message.messageTs,
@@ -1750,6 +1752,26 @@ export const webviewMessageHandler = async (
 		case "showTaskWithId":
 			await provider.showTaskWithId(message.text!)
 			break
+		case "forkTask": {
+			const targetTaskId = message.taskId || provider.getCurrentTask()?.taskId
+			if (!targetTaskId) {
+				await vscode.window.showInformationMessage(t("common:errors.fork_no_active_task"))
+				break
+			}
+			const upToTs =
+				typeof message.messageTs === "number"
+					? message.messageTs
+					: typeof message.value === "number"
+						? message.value
+						: undefined
+			try {
+				await provider.forkTaskWithId(targetTaskId, upToTs)
+			} catch (error) {
+				const reason = error instanceof Error ? error.message : String(error)
+				await vscode.window.showErrorMessage(t("common:errors.fork_failed", { reason }))
+			}
+			break
+		}
 		case "condenseTaskContextRequest":
 			await provider.condenseTaskContext(message.text!)
 			break
@@ -2626,7 +2648,10 @@ export const webviewMessageHandler = async (
 					return false
 				}
 			})()
-			if (!isInsideTaskCwd && (isPathOutsideWorkspace(filePath) || (await isRealPathOutsideWorkspace(filePath)))) {
+			if (
+				!isInsideTaskCwd &&
+				(isPathOutsideWorkspace(filePath) || (await isRealPathOutsideWorkspace(filePath)))
+			) {
 				void vscode.window.showErrorMessage(
 					t("common:errors.cannot_access_path", {
 						path: rawPath,

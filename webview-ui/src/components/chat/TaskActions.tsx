@@ -16,6 +16,7 @@ import {
 	FileJsonIcon,
 	MessageSquareCodeIcon,
 	PencilIcon,
+	GitForkIcon,
 } from "lucide-react"
 import { LucideIconButton } from "./LucideIconButton"
 
@@ -41,6 +42,12 @@ export const TaskActions = ({ item, buttonsDisabled, onRename }: TaskActionsProp
 					onClick={onRename}
 				/>
 			)}
+			<LucideIconButton
+				icon={GitForkIcon}
+				title={t("chat:task.fork")}
+				data-testid="fork-current-task-button"
+				onClick={() => vscode.postMessage({ type: "forkTask", taskId: item?.id })}
+			/>
 			<LucideIconButton
 				icon={DownloadIcon}
 				title={t("chat:task.export")}

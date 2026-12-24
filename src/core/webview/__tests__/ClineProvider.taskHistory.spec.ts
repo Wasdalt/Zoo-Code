@@ -1319,5 +1319,29 @@ describe("ClineProvider Task History Synchronization", () => {
 				}
 			},
 		)
+
+		it("reparents surviving child forks instead of deleting them when deleting a parent or middle fork", async () => {
+			await provider.updateTaskHistory(createHistoryItem({ id: "fork-root", task: "Root" }), {
+				broadcast: false,
+			})
+			await provider.updateTaskHistory(
+				createHistoryItem({ id: "fork-mid", task: "Mid", forkedFromTaskId: "fork-root" }),
+				{ broadcast: false },
+			)
+			await provider.updateTaskHistory(
+				createHistoryItem({ id: "fork-leaf", task: "Leaf", forkedFromTaskId: "fork-mid" }),
+				{ broadcast: false },
+			)
+			vi.spyOn(ShadowCheckpointService, "deleteTask").mockResolvedValue(undefined)
+
+			await provider.deleteTaskWithId("fork-mid")
+
+			expect(provider.taskHistoryStore.get("fork-mid")).toBeUndefined()
+			expect(provider.taskHistoryStore.get("fork-leaf")?.forkedFromTaskId).toBe("fork-root")
+
+			await provider.deleteTaskWithId("fork-root")
+			expect(provider.taskHistoryStore.get("fork-root")).toBeUndefined()
+			expect(provider.taskHistoryStore.get("fork-leaf")?.forkedFromTaskId).toBeUndefined()
+		})
 	})
 })

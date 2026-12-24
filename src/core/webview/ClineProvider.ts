@@ -3,6 +3,7 @@ import * as path from "path"
 import fs from "fs/promises"
 import EventEmitter from "events"
 import crypto from "crypto"
+import { v7 as uuidv7 } from "uuid"
 import { PendingChangesManager } from "../../integrations/editor/PendingChangesManager"
 import { DEFAULT_AUTO_CONDENSE_CONTEXT_PERCENT, DEFAULT_MAX_WORKSPACE_FILES } from "@roo-code/types"
 
@@ -160,9 +161,11 @@ import type { WebviewFocusTracker } from "./WebviewFocusTracker"
 import type { ClineMessage, MentionSegment, TodoItem } from "@roo-code/types"
 import {
 	type ApiMessage,
+	buildForkedTaskData,
 	readApiMessages,
 	saveApiMessages,
 	saveTaskMessages,
+	taskMetadata,
 	TaskHistoryStore,
 	abandonDelegatedChild,
 	completeDelegatedChild,
@@ -747,6 +750,18 @@ export class ClineProvider
 		this.log("Cloud profile synchronization is disabled in compatibility mode")
 	}
 
+	private updateActiveTaskContext(): void {
+		const hasActiveTask = this.taskRegistry.length > 0
+		try {
+			// Partial vscode mocks in unit tests may omit `commands`, which throws on Vitest module proxy reads.
+			void Promise.resolve(
+				vscode.commands?.executeCommand?.("setContext", "zoo-code.hasActiveTask", hasActiveTask),
+			).catch(() => {})
+		} catch {
+			// ignore missing commands namespace in test mocks
+		}
+	}
+
 	// Adds a new Task instance to the registry, marking the start of a new task.
 	// The instance is pushed to the top of the stack (LIFO order).
 	// When the task is completed, the top instance is removed, reactivating the
@@ -755,6 +770,7 @@ export class ClineProvider
 		// Add this cline instance into the stack that represents the order of
 		// all the called tasks.
 		this.taskRegistry.push(task)
+		this.updateActiveTaskContext()
 		task.emit(RooCodeEventName.TaskFocused)
 
 		// Perform special setup provider specific tasks.
@@ -802,6 +818,7 @@ export class ClineProvider
 
 		if (task) {
 			task.emit(RooCodeEventName.TaskUnfocused)
+			this.updateActiveTaskContext()
 
 			try {
 				// Abort the running task and set isAbandoned to true so
@@ -838,6 +855,7 @@ export class ClineProvider
 
 		this.taskRegistry.remove(task.taskId)
 		task.emit(RooCodeEventName.TaskUnfocused)
+		this.updateActiveTaskContext()
 
 		removeTaskEventListeners(this.taskEventListeners, task)
 
@@ -2953,6 +2971,115 @@ export class ClineProvider
 		}
 	}
 
+	async forkCurrentTask(): Promise<HistoryItem | undefined> {
+		const currentTask = this.getCurrentTask()
+		if (!currentTask) {
+			void vscode.window.showInformationMessage(t("common:errors.fork_no_active_task"))
+			return undefined
+		}
+		return this.forkTaskWithId(currentTask.taskId)
+	}
+
+	async forkTaskWithId(id: string, upToTs?: number): Promise<HistoryItem> {
+		const globalStoragePath = this.contextProxy.globalStorageUri.fsPath
+		const currentTask = this.getCurrentTask()
+		const isCurrent = Boolean(currentTask && currentTask.taskId === id)
+
+		let sourceHistoryItem = this.getTaskHistoryItem(id)
+		let uiMessages: ClineMessage[]
+		let apiMessages: ApiMessage[]
+
+		if (isCurrent && currentTask) {
+			uiMessages =
+				currentTask.clineMessages.length > 0
+					? currentTask.clineMessages
+					: await readTaskMessages({ taskId: id, globalStoragePath })
+			apiMessages =
+				currentTask.apiConversationHistory.length > 0
+					? currentTask.apiConversationHistory
+					: await readApiMessages({ taskId: id, globalStoragePath })
+
+			if (!sourceHistoryItem) {
+				try {
+					sourceHistoryItem = (await this.getTaskWithId(id)).historyItem
+				} catch {
+					sourceHistoryItem = {
+						id,
+						number: currentTask.taskNumber,
+						ts: uiMessages.at(-1)?.ts ?? Date.now(),
+						task: uiMessages[0]?.text?.trim() || "",
+						tokensIn: 0,
+						tokensOut: 0,
+						totalCost: 0,
+						workspace: currentTask.cwd,
+						mode: currentTask.taskMode,
+						apiConfigName: currentTask.taskApiConfigName,
+					}
+				}
+			}
+		} else {
+			const loaded = await this.getTaskWithId(id)
+			sourceHistoryItem = loaded.historyItem
+			apiMessages = loaded.apiConversationHistory
+			uiMessages = await readTaskMessages({ taskId: id, globalStoragePath })
+		}
+
+		const newTaskId = uuidv7()
+		const taskNumber = this.taskRegistry.length + 1
+		const forked = buildForkedTaskData({
+			sourceHistoryItem,
+			uiMessages,
+			apiMessages,
+			newTaskId,
+			taskNumber,
+			upToTs,
+			forkTitlePrefix: t("common:tasks.forkTitlePrefix", { defaultValue: "Fork" }),
+		})
+
+		await saveTaskMessages({
+			messages: forked.uiMessages,
+			taskId: newTaskId,
+			globalStoragePath,
+		})
+		await saveApiMessages({
+			messages: forked.apiMessages,
+			taskId: newTaskId,
+			globalStoragePath,
+		})
+
+		const { historyItem: computedMeta } = await taskMetadata({
+			taskId: newTaskId,
+			taskNumber,
+			messages: forked.uiMessages,
+			globalStoragePath,
+			workspace: forked.historyItem.workspace || this.cwd,
+			mode: forked.historyItem.mode,
+			apiConfigName: forked.historyItem.apiConfigName,
+			initialStatus: forked.historyItem.status,
+			attachedMcpToolNames: forked.historyItem.attachedMcpToolNames,
+			mcpToolSelectionEpoch: forked.historyItem.mcpToolSelectionEpoch,
+			mcpToolSelectionMessageIndex: forked.historyItem.mcpToolSelectionMessageIndex,
+			mcpToolSelectionCursorEpoch: forked.historyItem.mcpToolSelectionCursorEpoch,
+		})
+
+		const newHistoryItem: HistoryItem = {
+			...computedMeta,
+			task: forked.historyItem.task || computedMeta.task,
+			...(forked.title ? { title: forked.title } : {}),
+			...(forked.historyItem.forkedFromTaskId ? { forkedFromTaskId: forked.historyItem.forkedFromTaskId } : {}),
+			...(forked.historyItem.forkSourceTs !== undefined ? { forkSourceTs: forked.historyItem.forkSourceTs } : {}),
+			status: forked.historyItem.status,
+		}
+
+		await this.taskHistoryStore.upsert(newHistoryItem)
+		this.recentTasksCache = undefined
+
+		await this.createTaskWithHistoryItem(newHistoryItem)
+		await this.postMessageToWebview({ type: "action", action: "chatButtonClicked" })
+
+		return newHistoryItem
+	}
+
 	/*
 	 * Sets a user-assigned display title for a history item. A blank title
 	 * clears it so the history falls back to the original prompt.
@@ -3066,6 +3193,32 @@ export class ClineProvider
 
 			for (const taskId of allIdsToDelete) {
 				this.taskTitleService.cancel(taskId, "deleted")
+			}
+
+			// Reparent surviving child forks before removing the deleted tasks so fork trees stay intact.
+			const allHistory = this.taskHistoryStore?.getAll?.() ?? []
+			if (allHistory.length > 0) {
+				const deletedSet = new Set(allIdsToDelete)
+				const byId = new Map(allHistory.map((item) => [item.id, item]))
+				const resolveSurvivingForkParent = (startParentId: string | undefined): string | undefined => {
+					const visited = new Set<string>()
+					let curr = startParentId
+					while (curr && deletedSet.has(curr) && !visited.has(curr)) {
+						visited.add(curr)
+						curr = byId.get(curr)?.forkedFromTaskId
+					}
+					return curr && !deletedSet.has(curr) ? curr : undefined
+				}
+
+				for (const item of allHistory) {
+					if (!deletedSet.has(item.id) && item.forkedFromTaskId && deletedSet.has(item.forkedFromTaskId)) {
+						const nextParentId = resolveSurvivingForkParent(item.forkedFromTaskId)
+						await this.taskHistoryStore.atomicReadAndUpdate(item.id, (current) => ({
+							...current,
+							forkedFromTaskId: nextParentId,
+						}))
+					}
+				}
 			}
 
 			// Delete all tasks from state in one batch

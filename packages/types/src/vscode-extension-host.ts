@@ -214,6 +214,7 @@ export interface ExtensionMessage {
 	 */
 	state?: Partial<ExtensionState>
 	images?: string[]
+	imageNames?: string[]
 	filePaths?: string[]
 	openedTabs?: Array<{
 		label: string
@@ -665,6 +666,7 @@ export interface WebviewMessage {
 		| "exportCurrentTask"
 		| "shareCurrentTask"
 		| "showTaskWithId"
+		| "forkTask"
 		| "deleteTaskWithId"
 		| "abandonSubtaskWithId"
 		| "exportTaskWithId"

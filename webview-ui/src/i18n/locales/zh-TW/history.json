@@ -56,5 +56,10 @@
 	"noTasksInWorkspace": "此工作區中沒有對話",
 	"showAllConversations": "顯示所有工作區",
 	"recentSection": "最近",
-	"earlierSection": "較早"
+	"earlierSection": "較早",
+	"forkTask": "分支對話 (Fork)",
+	"forks_other": "{{count}} 個分支",
+	"forkTag": "分支",
+	"expandForks": "展開分支",
+	"collapseForks": "收合分支"
 }

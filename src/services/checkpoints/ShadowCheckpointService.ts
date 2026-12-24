@@ -16,6 +16,8 @@ import { t } from "../../i18n"
 import { CheckpointDiff, CheckpointResult, CheckpointEventMap } from "./types"
 import { getExcludePatterns } from "./excludes"
 
+const shownNestedGitRepoWarnings = new Set<string>()
+
 /**
  * Environment variables stripped before passing the env to simple-git.
  *
@@ -170,10 +172,14 @@ export abstract class ShadowCheckpointService extends EventEmitter {
 		const nestedGitPath = await this.getNestedGitRepository()
 
 		if (nestedGitPath) {
-			// Show persistent error message with the offending path
+			// Show persistent error message once per session for a given nested repository path
 			const relativePath = path.relative(this.workspaceDir, nestedGitPath)
-			const message = t("common:errors.nested_git_repos_warning", { path: relativePath })
-			vscode.window.showErrorMessage(message)
+			const warningKey = `${this.workspaceDir}:${relativePath}`
+			if (!shownNestedGitRepoWarnings.has(warningKey)) {
+				shownNestedGitRepoWarnings.add(warningKey)
+				const message = t("common:errors.nested_git_repos_warning", { path: relativePath })
+				vscode.window.showErrorMessage(message)
+			}
 
 			throw new Error(
 				`Checkpoints are disabled because a nested git repository was detected at: ${relativePath}. ` +

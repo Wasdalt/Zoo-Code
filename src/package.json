@@ -87,6 +87,11 @@
 				"icon": "$(edit)"
 			},
 			{
+				"command": "zoo-code.forkTaskButtonClicked",
+				"title": "%command.forkConversation.title%",
+				"icon": "$(repo-forked)"
+			},
+			{
 				"command": "zoo-code.historyButtonClicked",
 				"title": "%command.history.title%",
 				"icon": "$(history)"
@@ -258,6 +263,11 @@
 					"command": "zoo-code.popoutButtonClicked",
 					"group": "navigation@5",
 					"when": "view == zoo-code.SidebarProvider"
+				},
+				{
+					"command": "zoo-code.forkTaskButtonClicked",
+					"group": "1_actions@1",
+					"when": "view == zoo-code.SidebarProvider && zoo-code.hasActiveTask"
 				}
 			],
 			"editor/title": [
@@ -285,6 +295,11 @@
 					"command": "zoo-code.popoutButtonClicked",
 					"group": "navigation@5",
 					"when": "activeWebviewPanelId == zoo-code.TabPanelProvider"
+				},
+				{
+					"command": "zoo-code.forkTaskButtonClicked",
+					"group": "1_actions@1",
+					"when": "activeWebviewPanelId == zoo-code.TabPanelProvider && zoo-code.hasActiveTask"
 				}
 			]
 		},

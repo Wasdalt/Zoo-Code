@@ -23,7 +23,8 @@
 		"closeSearch": "Fechar pesquisa",
 		"renameChat": "Renomear chat",
 		"titleLabel": "Título",
-		"promptLabel": "Prompt"
+		"promptLabel": "Prompt",
+		"fork": "Bifurcar conversa"
 	},
 	"unpin": "Desfixar",
 	"pin": "Fixar",
@@ -799,5 +800,7 @@
 		"defaultTitle": "Preview",
 		"copy": "Copy",
 		"openSource": "Source (.md)"
-	}
+	},
+	"forkConversation": "Bifurcar conversa",
+	"removeAttachment": "Remover anexo"
 }

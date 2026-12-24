@@ -117,7 +117,9 @@
 		"manual_url_no_query": "Invalid callback URL: missing query parameters",
 		"manual_url_missing_params": "Invalid callback URL: missing required parameters (code and state)",
 		"manual_url_auth_failed": "Manual URL authentication failed",
-		"manual_url_auth_error": "Authentication failed"
+		"manual_url_auth_error": "Authentication failed",
+		"fork_no_active_task": "No active task to fork",
+		"fork_failed": "Failed to fork task: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "Checkpoint restore failed and the task is stopped. Do you want to restart it?",
@@ -157,7 +159,8 @@
 	},
 	"tasks": {
 		"incomplete": "Task #{{taskNumber}} (Incomplete)",
-		"no_messages": "Task #{{taskNumber}} (No messages)"
+		"no_messages": "Task #{{taskNumber}} (No messages)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "Provider ended the request"

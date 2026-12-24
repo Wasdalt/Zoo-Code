@@ -23,7 +23,8 @@
 		"closeSearch": "关闭搜索",
 		"renameChat": "重命名对话",
 		"titleLabel": "标题",
-		"promptLabel": "提示词"
+		"promptLabel": "提示词",
+		"fork": "分支对话 (Fork)"
 	},
 	"unpin": "取消置顶",
 	"pin": "置顶",
@@ -786,5 +787,7 @@
 		"defaultTitle": "Preview",
 		"copy": "Copy",
 		"openSource": "Source (.md)"
-	}
+	},
+	"forkConversation": "分支对话 (Fork)",
+	"removeAttachment": "移除附件"
 }

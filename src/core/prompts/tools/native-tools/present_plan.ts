@@ -24,7 +24,7 @@ export default {
 				target_mode: {
 					type: ["string", "null"],
 					description:
-						"Optional mode slug (e.g. 'code') to switch into when the user approves; pass null to keep current mode",
+						"Optional mode slug (e.g. 'code' when planning from 'architect' or 'ask') to switch into when the user approves; pass null to keep current mode (always pass null when already in 'auto')",
 				},
 			},
 			required: ["title", "plan", "target_mode"],

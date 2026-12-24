@@ -150,6 +150,12 @@ export function useScrollLifecycle({
 	const enterUserBrowsingHistory = useCallback(
 		(_source: ScrollFollowDisengageSource) => {
 			lastUserScrollUpAtRef.current = performance.now()
+			isHydratingRef.current = false
+			hydrationRetryUsedRef.current = false
+			if (hydrationTimeoutRef.current !== null) {
+				window.clearTimeout(hydrationTimeoutRef.current)
+				hydrationTimeoutRef.current = null
+			}
 			scrollPhaseRef.current = "USER_BROWSING_HISTORY"
 			syncOverflowAnchor()
 			setShowScrollToBottom(true)
@@ -413,19 +419,8 @@ export function useScrollLifecycle({
 			return
 		}
 
-		if (
-			!isAtBottomNow &&
-			isStreaming &&
-			!isProgrammaticWindow &&
-			now - lastUserScrollUpAtRef.current >= USER_SCROLL_GRACE_MS
-		) {
-			pinViewportToBottom()
-			setShowScrollToBottom(false)
-			return
-		}
-
-		setShowScrollToBottom(false)
-	}, [enterAnchoredFollowing, enterUserBrowsingHistory, isStreaming, pinViewportToBottom, scrollViewportRef])
+		setShowScrollToBottom(!isAtBottomNow)
+	}, [enterAnchoredFollowing, enterUserBrowsingHistory, scrollViewportRef])
 
 	// -----------------------------------------------------------------------
 	// Scroll-to-bottom click handler
@@ -545,6 +540,13 @@ export function useScrollLifecycle({
 	useEvent("pointerup", handlePointerEnd, window, { passive: true })
 	useEvent("pointercancel", handlePointerEnd, window, { passive: true })
 	useEvent("scroll", handlePointerActiveScroll, window, { passive: true, capture: true })
+
+	const handleSelectionChange = useCallback(() => {
+		if (pointerStartedInChatRef.current && hasActiveChatSelection()) {
+			enterUserBrowsingHistory("pointer-scroll-up")
+		}
+	}, [enterUserBrowsingHistory, hasActiveChatSelection])
+	useEvent("selectionchange", handleSelectionChange, document)
 
 	// -----------------------------------------------------------------------
 	// User intent: keyboard navigation

@@ -117,7 +117,9 @@
 			"completionError": "OpenAI Codex completion error: {{message}}"
 		},
 		"rooHistoryImport": "Impossibile importare la cronologia di Roo Code: {{error}}",
-		"invalid_requesty_url": "L'URL di base di Requesty non è valido"
+		"invalid_requesty_url": "L'URL di base di Requesty non è valido",
+		"fork_no_active_task": "Nessuna attività attiva da biforcare",
+		"fork_failed": "Impossibile eseguire il fork: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "Il ripristino del checkpoint non è riuscito e l'attività è ferma. Vuoi riavviarla?",
@@ -159,7 +161,8 @@
 	},
 	"tasks": {
 		"incomplete": "Attività #{{taskNumber}} (Incompleta)",
-		"no_messages": "Attività #{{taskNumber}} (Nessun messaggio)"
+		"no_messages": "Attività #{{taskNumber}} (Nessun messaggio)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "Il provider ha terminato la richiesta"

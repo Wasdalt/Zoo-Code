@@ -23,7 +23,8 @@
 		"closeSearch": "Закрыть поиск",
 		"renameChat": "Переименовать чат",
 		"titleLabel": "Название",
-		"promptLabel": "Промпт"
+		"promptLabel": "Промпт",
+		"fork": "Создать форк чата"
 	},
 	"unpin": "Открепить",
 	"pin": "Закрепить",
@@ -807,5 +808,7 @@
 		"defaultTitle": "Предпросмотр",
 		"copy": "Копировать",
 		"openSource": "Исходник (.md)"
-	}
+	},
+	"forkConversation": "Создать форк чата",
+	"removeAttachment": "Удалить вложение"
 }

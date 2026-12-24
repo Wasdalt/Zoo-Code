@@ -23,7 +23,8 @@
 		"closeSearch": "Tutup pencarian",
 		"renameChat": "Ubah nama obrolan",
 		"titleLabel": "Judul",
-		"promptLabel": "Prompt"
+		"promptLabel": "Prompt",
+		"fork": "Fork Percakapan"
 	},
 	"history": {
 		"title": "Riwayat"
@@ -791,5 +792,7 @@
 		"defaultTitle": "Preview",
 		"copy": "Copy",
 		"openSource": "Source (.md)"
-	}
+	},
+	"forkConversation": "Fork Percakapan",
+	"removeAttachment": "Hapus lampiran"
 }

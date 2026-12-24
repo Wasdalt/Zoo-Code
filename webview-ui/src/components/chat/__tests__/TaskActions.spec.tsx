@@ -110,6 +110,17 @@ describe("TaskActions", () => {
 		})
 	})
 
+	it("sends forkTask message when fork button is clicked", () => {
+		render(<TaskActions item={mockItem} buttonsDisabled={false} />)
+
+		fireEvent.click(screen.getByTestId("fork-current-task-button"))
+
+		expect(mockPostMessage).toHaveBeenCalledWith({
+			type: "forkTask",
+			taskId: "test-task-id",
+		})
+	})
+
 	it("renders delete button when item has size", () => {
 		render(<TaskActions item={mockItem} buttonsDisabled={false} />)
 

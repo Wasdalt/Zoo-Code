@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { checkpointSave, checkpointRestore, checkpointDiff, getCheckpointService } from "../index"
+import {
+	checkpointSave,
+	checkpointRestore,
+	checkpointDiff,
+	getCheckpointService,
+	resetCheckpointWarningState,
+} from "../index"
 import { MessageManager } from "../../message-manager"
 import { RepoPerTaskCheckpointService } from "../../../services/checkpoints"
 import * as vscode from "vscode"
@@ -656,6 +662,33 @@ describe("Checkpoint functionality", () => {
 			// Test timeout error message i18n key
 			const errorMessage = i18nModule.t("common:errors.init_checkpoint_fail_long_time", { timeout: 30 })
 			expect(errorMessage).toBe("Checkpoint initialization failed after 30 seconds")
+		})
+
+		it("should send checkpoint timeout warning at most once per session", async () => {
+			resetCheckpointWarningState()
+			const pWaitForModule = await import("p-wait-for")
+			const timeoutErr = Object.assign(new Error("Timed out"), { name: "TimeoutError" })
+			vi.mocked(pWaitForModule.default).mockRejectedValue(timeoutErr)
+
+			mockTask.checkpointService = undefined
+			mockTask.checkpointServiceInitializing = true
+			mockTask.checkpointTimeout = 10
+			mockTask.enableCheckpoints = true
+			vi.clearAllMocks()
+
+			await getCheckpointService(mockTask)
+			expect(mockProvider.postMessageToWebview).toHaveBeenCalledTimes(1)
+			expect(mockProvider.postMessageToWebview).toHaveBeenCalledWith({
+				type: "checkpointInitWarning",
+				checkpointWarning: { type: "INIT_TIMEOUT", timeout: 10 },
+			})
+
+			// A second task hitting TimeoutError in the same session should not spam again.
+			vi.clearAllMocks()
+			mockTask.enableCheckpoints = true
+			mockTask.checkpointServiceInitializing = true
+			await getCheckpointService(mockTask)
+			expect(mockProvider.postMessageToWebview).not.toHaveBeenCalled()
 		})
 	})
 })

@@ -56,5 +56,10 @@
 	"noTasksInWorkspace": "Không có cuộc trò chuyện nào trong không gian làm việc này",
 	"showAllConversations": "Hiển thị tất cả không gian làm việc",
 	"recentSection": "Gần đây",
-	"earlierSection": "Trước đó"
+	"earlierSection": "Trước đó",
+	"forkTask": "Tạo nhánh trò chuyện (Fork)",
+	"forks_other": "{{count}} nhánh",
+	"forkTag": "Nhánh",
+	"expandForks": "Mở rộng nhánh",
+	"collapseForks": "Thu gọn nhánh"
 }

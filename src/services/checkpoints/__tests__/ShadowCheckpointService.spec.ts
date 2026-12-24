@@ -596,6 +596,8 @@ describe.each([[RepoPerTaskCheckpointService, "RepoPerTaskCheckpointService"]])(
 					}
 				})
 
+				const vscodeModule = await import("vscode")
+				const showErrorSpy = vitest.spyOn(vscodeModule.window, "showErrorMessage")
 				const service = new klass(taskId, shadowDir, workspaceDir, () => {})
 
 				// Verify that initialization throws an error when nested git repos are detected
@@ -603,6 +605,13 @@ describe.each([[RepoPerTaskCheckpointService, "RepoPerTaskCheckpointService"]])(
 				await expect(service.initShadowGit()).rejects.toThrowError(
 					/Checkpoints are disabled because a nested git repository was detected at:/,
 				)
+				// A second attempt for the same nested repository in the same session still throws
+				// but does not repeat the toast notification.
+				const secondService = new klass(`${taskId}-2`, shadowDir, workspaceDir, () => {})
+				await expect(secondService.initShadowGit()).rejects.toThrowError(
+					/Checkpoints are disabled because a nested git repository was detected at:/,
+				)
+				expect(showErrorSpy).toHaveBeenCalledTimes(1)
 
 				// Clean up.
 				vitest.restoreAllMocks()

@@ -341,4 +341,18 @@ describe("SwitchModeTool", () => {
 			"Successfully switched from Architect mode to Code mode because: switching back.",
 		)
 	})
+
+	it("blocks redundant switching from auto mode to code mode", async () => {
+		vi.mocked(mockTask.getTaskMode).mockResolvedValue("auto")
+
+		const block = createBlock({ mode_slug: "code", reason: "edit files" })
+
+		await switchModeTool.handle(mockTask, block, mockCallbacks)
+
+		expect(mockTask.recordToolError).toHaveBeenCalledWith("switch_mode")
+		expect(mockTask.didToolFailInCurrentTurn).toBe(true)
+		expect(mockCallbacks.askApproval).not.toHaveBeenCalled()
+		expect(mockHandleModeSwitch).not.toHaveBeenCalled()
+		expect(mockCallbacks.pushToolResult).toHaveBeenCalledWith(expect.stringContaining("Staying in Auto mode"))
+	})
 })

@@ -10,6 +10,9 @@ vi.mock("@src/i18n/TranslationContext", () => ({
 			if (key === "history:subtasks" && options?.count !== undefined) {
 				return `${options.count} Subtask${options.count === 1 ? "" : "s"}`
 			}
+			if (key === "history:forks" && options?.count !== undefined) {
+				return `${options.count} Fork${options.count === 1 ? "" : "s"}`
+			}
 			if (key === "history:subtaskTag") return "Subtask: "
 			return key
 		},
@@ -368,6 +371,54 @@ describe("TaskGroupItem", () => {
 
 			const container = screen.getByTestId("task-group-parent-1")
 			expect(container).toHaveClass("custom-class")
+		})
+	})
+
+	describe("fork tree rendering", () => {
+		it("renders fork collapsible row and expands nested fork branches", () => {
+			const nestedChild = createMockSubtaskNode({
+				id: "fork-1-1",
+				title: "Branch 1.1",
+				forkedFromTaskId: "fork-1",
+			})
+			const directFork = createMockSubtaskNode(
+				{
+					id: "fork-1",
+					title: "Branch 1",
+					forkedFromTaskId: "parent-1",
+				},
+				[nestedChild],
+				true,
+			)
+			const group = createMockGroup({
+				forks: [directFork],
+				isForksExpanded: true,
+			})
+			const onToggleForkExpand = vi.fn()
+			const onToggleForkNodeExpand = vi.fn()
+
+			render(
+				<TaskGroupItem
+					group={group}
+					variant="full"
+					onToggleExpand={vi.fn()}
+					onToggleSubtaskExpand={vi.fn()}
+					onToggleForkExpand={onToggleForkExpand}
+					onToggleForkNodeExpand={onToggleForkNodeExpand}
+				/>,
+			)
+
+			const collapsibles = screen.getAllByTestId("fork-collapsible-row")
+			expect(collapsibles).toHaveLength(2)
+			expect(screen.getByText("2 Forks")).toBeInTheDocument()
+			expect(screen.getByTestId("fork-row-fork-1")).toBeInTheDocument()
+			expect(screen.getByTestId("fork-row-fork-1-1")).toBeInTheDocument()
+
+			fireEvent.click(collapsibles[0]!)
+			expect(onToggleForkExpand).toHaveBeenCalledTimes(1)
+
+			fireEvent.click(collapsibles[1]!)
+			expect(onToggleForkNodeExpand).toHaveBeenCalledWith("fork-1")
 		})
 	})
 })

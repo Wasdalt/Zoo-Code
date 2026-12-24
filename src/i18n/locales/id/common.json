@@ -117,7 +117,9 @@
 			"completionError": "OpenAI Codex completion error: {{message}}"
 		},
 		"rooHistoryImport": "Gagal mengimpor riwayat Roo Code: {{error}}",
-		"invalid_requesty_url": "Pengaturan URL dasar Requesty tidak valid"
+		"invalid_requesty_url": "Pengaturan URL dasar Requesty tidak valid",
+		"fork_no_active_task": "No active task to fork",
+		"fork_failed": "Failed to fork task: {{reason}}"
 	},
 	"checkpoints": {
 		"restart_after_restore_failure": "Pemulihan checkpoint gagal dan tugas dihentikan. Mau memulainya ulang?",
@@ -155,7 +157,8 @@
 	},
 	"tasks": {
 		"incomplete": "Tugas #{{taskNumber}} (Tidak lengkap)",
-		"no_messages": "Tugas #{{taskNumber}} (Tidak ada pesan)"
+		"no_messages": "Tugas #{{taskNumber}} (Tidak ada pesan)",
+		"forkTitlePrefix": "Fork"
 	},
 	"interruption": {
 		"streamTerminatedByProvider": "Penyedia mengakhiri permintaan"

@@ -4,6 +4,7 @@ import type { TodoItem } from "@roo-code/types"
 
 import { cn } from "@src/lib/utils"
 import { useAppTranslation } from "@src/i18n/TranslationContext"
+import { useChatExpansion } from "./ChatExpansionContext"
 
 interface LiveTodoChecklistProps {
 	todos?: TodoItem[]
@@ -14,6 +15,7 @@ interface LiveTodoChecklistProps {
 
 export const LiveTodoChecklist: React.FC<LiveTodoChecklistProps> = memo(({ todos, isActive = false, className }) => {
 	const { t } = useAppTranslation()
+	const expansionCtx = useChatExpansion()
 	const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null)
 
 	const safeTodos = useMemo(() => (Array.isArray(todos) ? todos : []), [todos])
@@ -40,15 +42,21 @@ export const LiveTodoChecklist: React.FC<LiveTodoChecklistProps> = memo(({ todos
 		<div
 			data-testid="live-todo-checklist"
 			className={cn(
-				"mx-3 my-1.5 rounded-xl border border-vscode-foreground/12 bg-vscode-foreground/[0.03] px-3 py-2 text-xs",
+				"mx-3 my-1.5 overflow-hidden rounded-xl border border-vscode-foreground/12 bg-vscode-foreground/[0.03] px-3 py-2 text-xs",
 				className,
 			)}>
 			<button
 				type="button"
-				onClick={() => setUserCollapsed(!isCollapsed)}
+				onClick={() => {
+					const nextCollapsed = !isCollapsed
+					if (!nextCollapsed) {
+						expansionCtx?.notifyUserExpanded()
+					}
+					setUserCollapsed(nextCollapsed)
+				}}
 				aria-expanded={!isCollapsed}
-				className="flex w-full items-center justify-between gap-2 border-0 bg-transparent p-0 text-left cursor-pointer select-none text-vscode-foreground focus:outline-none">
-				<span className="flex min-w-0 items-center gap-1.5">
+				className="flex w-full min-w-0 items-center justify-between gap-2 overflow-hidden border-0 bg-transparent p-0 text-left cursor-pointer select-none text-vscode-foreground focus:outline-none">
+				<span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
 					{allDone ? (
 						<CheckCircle2 className="size-3.5 shrink-0 text-vscode-charts-green" />
 					) : showActivity ? (
@@ -56,11 +64,11 @@ export const LiveTodoChecklist: React.FC<LiveTodoChecklistProps> = memo(({ todos
 					) : (
 						<Circle className="size-3.5 shrink-0 text-vscode-descriptionForeground opacity-60" />
 					)}
-					<span className="truncate font-medium text-[12px]">
+					<span className="min-w-0 truncate font-medium text-[12px]">
 						{isCollapsed && activeItem ? activeItem.content : t("chat:liveChecklist.title")}
 					</span>
 				</span>
-				<span className="flex shrink-0 items-center gap-1.5 text-[11px] text-vscode-descriptionForeground">
+				<span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] tabular-nums text-vscode-descriptionForeground">
 					<span>{t("chat:liveChecklist.progress", { completed, total })}</span>
 					{isCollapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
 				</span>
@@ -87,7 +95,9 @@ export const LiveTodoChecklist: React.FC<LiveTodoChecklistProps> = memo(({ todos
 								) : (
 									<Circle className="mt-0.5 size-3.5 shrink-0 opacity-45" />
 								)}
-								<span className="min-w-0 break-words text-[12.5px]">{item.content}</span>
+								<span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-[12.5px]">
+									{item.content}
+								</span>
 							</li>
 						)
 					})}

@@ -19,6 +19,7 @@ import CodeBlock from "../common/CodeBlock"
 import McpToolRow from "../mcp/McpToolRow"
 
 import { Markdown } from "./Markdown"
+import { useChatExpansion, useStepGroupTs } from "./ChatExpansionContext"
 
 interface McpExecutionProps {
 	executionId: string
@@ -56,12 +57,21 @@ export const McpExecution = ({
 	const [status, setStatus] = useState<McpExecutionStatus | null>(null)
 	const [responseText, setResponseText] = useState(text || "")
 	const [argumentsText, setArgumentsText] = useState(text || "")
+	const expansionCtx = useChatExpansion()
+	const stepGroupTs = useStepGroupTs()
+	const compactStorageKey = `mcp-compact:${executionId}`
+	const responseStorageKey = `mcp-response:${executionId}`
+
 	const [serverName, setServerName] = useState(initialServerName)
 	const [toolName, setToolName] = useState(initialToolName)
-	const [isCompactExpanded, setIsCompactExpanded] = useState(false)
+	const [isCompactExpanded, setIsCompactExpanded] = useState(
+		() => expansionCtx?.getPersistedExpanded(compactStorageKey) ?? false,
+	)
 
 	// Only need expanded state for response section (like command output)
-	const [isResponseExpanded, setIsResponseExpanded] = useState(false)
+	const [isResponseExpanded, setIsResponseExpanded] = useState(
+		() => expansionCtx?.getPersistedExpanded(responseStorageKey) ?? false,
+	)
 
 	// Try to parse JSON and return both the result and formatted text
 	const tryParseJson = useCallback((text: string): { isJson: boolean; formatted: string } => {
@@ -130,8 +140,18 @@ export const McpExecution = ({
 	const responseIsJson = responseData.isJson
 
 	const onToggleResponseExpand = useCallback(() => {
-		setIsResponseExpanded(!isResponseExpanded)
-	}, [isResponseExpanded])
+		const next = !isResponseExpanded
+		expansionCtx?.setPersistedExpanded(responseStorageKey, next, stepGroupTs)
+		setIsResponseExpanded(next)
+	}, [expansionCtx, isResponseExpanded, responseStorageKey, stepGroupTs])
+
+	const handleSetCompactExpanded = useCallback(
+		(next: boolean) => {
+			expansionCtx?.setPersistedExpanded(compactStorageKey, next, stepGroupTs)
+			setIsCompactExpanded(next)
+		},
+		[compactStorageKey, expansionCtx, stepGroupTs],
+	)
 
 	// Listen for MCP execution status messages
 	const onMessage = useCallback(
@@ -191,7 +211,7 @@ export const McpExecution = ({
 		const targetLabel = useMcpServer?.uri || toolName || useMcpServer?.toolName
 		return (
 			<div
-				onClick={() => setIsCompactExpanded(true)}
+				onClick={() => handleSetCompactExpanded(true)}
 				className="group flex items-center gap-2 rounded-lg px-2 py-1 text-[13px] text-vscode-descriptionForeground hover:bg-vscode-foreground/[0.04] hover:text-vscode-foreground cursor-pointer select-none transition-colors">
 				<Plug className="size-3.5 shrink-0 opacity-75" />
 				{serverName && <span className="shrink-0 font-medium text-vscode-foreground/90">{serverName}</span>}
@@ -260,7 +280,7 @@ export const McpExecution = ({
 							</Button>
 						)}
 						{compact && isCompactExpanded && (
-							<Button variant="ghost" size="icon" onClick={() => setIsCompactExpanded(false)}>
+							<Button variant="ghost" size="icon" onClick={() => handleSetCompactExpanded(false)}>
 								<ChevronDown className="size-4 rotate-180" />
 							</Button>
 						)}

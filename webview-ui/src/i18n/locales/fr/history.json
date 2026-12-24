@@ -71,5 +71,12 @@
 	"noTasksInWorkspace": "Aucune conversation dans cet espace de travail",
 	"showAllConversations": "Afficher tous les espaces",
 	"recentSection": "Récentes",
-	"earlierSection": "Plus anciennes"
+	"earlierSection": "Plus anciennes",
+	"forkTask": "Dupliquer la conversation (Fork)",
+	"forks_one": "{{count}} fork",
+	"forks_many": "{{count}} forks",
+	"forks_other": "{{count}} forks",
+	"forkTag": "Fork",
+	"expandForks": "Déplier les forks",
+	"collapseForks": "Replier les forks"
 }
