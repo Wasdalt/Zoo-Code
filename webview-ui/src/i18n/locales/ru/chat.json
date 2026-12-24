@@ -39,7 +39,8 @@
 		"statusError": "Ошибка",
 		"statusCompleted": "Готов",
 		"statusDraft": "Черновик",
-		"statusIdle": "Ожидание"
+		"statusIdle": "Ожидание",
+		"loading": "Загрузка сессии..."
 	},
 	"unpin": "Открепить",
 	"pin": "Закрепить",

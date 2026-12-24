@@ -70,6 +70,7 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 	}
 
 	const handleCloseTab = (taskId: string) => {
+		ext?.closeSessionTabOptimistically?.(taskId)
 		vscode.postMessage({ type: "closeSessionTab", taskId })
 	}
 

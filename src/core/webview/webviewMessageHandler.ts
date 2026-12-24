@@ -418,15 +418,6 @@ function extractHunkComparisonPair(matchingEdits: MatchingFileEdit[]): { before:
 	return before !== after && (beforeLines.length > 0 || afterLines.length > 0) ? { before, after } : null
 }
 
-// Serializes handling of "telemetrySetting" messages. Each invocation reads the previous
-// setting, awaits a persistence write, then applies the new live telemetry state -- with no
-// serialization, two rapid messages (e.g. a fast toggle) can interleave across those awaits:
-// each invocation captures its own isOptedIn in a closure, so whichever invocation's tail end
-// (TelemetryService.instance.updateTelemetryState) happens to resolve *last* wins, regardless
-// of which message the user sent last. Chaining onto this promise ensures a given invocation's
-// entire read-write-apply sequence completes before the next one starts.
-let telemetrySettingQueue: Promise<void> = Promise.resolve()
-
 import { MarketplaceManager, MarketplaceItemType } from "../../services/marketplace"
 import { setPendingTodoList } from "../tools/UpdateTodoListTool"
 import {
@@ -1151,6 +1142,7 @@ export const webviewMessageHandler = async (
 			// Join broadcasts before refreshing consent that changed during launch.
 			provider.isViewLaunched = true
 			await provider.postStateToWebviewWithoutClineMessages()
+			void provider.restoreActiveSessionTabOnLaunch().catch(() => {})
 			break
 		case "webviewHeartbeat":
 			// Confirm renderer liveness and advance the watchdog recovery health window.

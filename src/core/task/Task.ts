@@ -3703,6 +3703,8 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			const hydrationProvider = this.providerRef.deref()
 			if (hydrationProvider && hydrationProvider.getCurrentTask?.()?.taskId === this.taskId) {
 				void hydrationProvider.postStateToWebviewWithoutTaskHistory().catch(() => {})
+			} else if (hydrationProvider && "postSessionTabsToWebview" in hydrationProvider) {
+				;(hydrationProvider as { postSessionTabsToWebview?: () => void }).postSessionTabsToWebview?.()
 			}
 			await this.settleInterruptedCreateSubtaskBeforeReplay()
 			if (

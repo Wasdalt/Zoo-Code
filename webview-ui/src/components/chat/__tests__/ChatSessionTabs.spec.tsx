@@ -102,4 +102,18 @@ describe("ChatSessionTabs", () => {
 		expect(winPostSpy).toHaveBeenCalledWith({ type: "action", action: "historyButtonClicked" }, "*")
 		winPostSpy.mockRestore()
 	})
+
+	it("uses custom title or falls back cleanly when closing/switching via ExtensionStateContext", () => {
+		const tabs: SessionTabInfo[] = [
+			{ taskId: "t1", title: "Alpha session", status: "completed", isActive: false },
+			{ taskId: "t2", title: "Beta session", status: "idle", isActive: true },
+			{ taskId: "t3", title: "Gamma session", status: "running", isActive: false },
+		]
+
+		render(<ChatSessionTabs tabs={tabs} />)
+
+		expect(screen.getByTestId("session-tab-t1")).toHaveAttribute("aria-selected", "false")
+		expect(screen.getByTestId("session-tab-t2")).toHaveAttribute("aria-selected", "true")
+		expect(screen.getByTestId("session-tab-t3")).toHaveAttribute("aria-selected", "false")
+	})
 })

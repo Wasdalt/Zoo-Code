@@ -39,7 +39,8 @@
 		"statusError": "Error",
 		"statusCompleted": "Ready",
 		"statusDraft": "Draft",
-		"statusIdle": "Idle"
+		"statusIdle": "Idle",
+		"loading": "Loading session..."
 	},
 	"unpin": "Unpin",
 	"pin": "Pin",

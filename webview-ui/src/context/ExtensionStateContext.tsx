@@ -14,6 +14,7 @@ import {
 	type ExtensionMessage,
 	type ClineMessage,
 	type ExtensionState,
+	type HistoryItem,
 	type MarketplaceInstalledMetadata,
 	type SkillMetadata,
 	type RuleMetadata,
@@ -44,6 +45,7 @@ import { experimentDefault } from "@roo/experiments"
 import { vscode } from "@src/utils/vscode"
 import { convertTextMateToHljs } from "@src/utils/textMateToHljs"
 import { StringCache } from "@src/utils/stringCache"
+import { clearSessionScrollSnapshot } from "@src/hooks/useScrollLifecycle"
 import {
 	recordDiagnosticsHydration,
 	recordDiagnosticsExtensionState,
@@ -184,7 +186,9 @@ export interface ExtensionStateContextType extends ExtensionState {
 	skills?: SkillMetadata[]
 	rules: RuleMetadata[]
 	pendingChanges: PendingFileChangeSummary[]
-	switchSessionOptimistically: (taskId?: string) => void
+	isSessionLoading?: boolean
+	switchSessionOptimistically: (taskId?: string, historyItem?: HistoryItem) => void
+	closeSessionTabOptimistically?: (taskId: string) => void
 }
 
 export const ExtensionStateContext = createContext<ExtensionStateContextType | undefined>(undefined)
@@ -415,6 +419,7 @@ export const ExtensionStateContextProvider: React.FC<{
 	}, [state.currentTaskId, state.clineMessages.length, state.taskHistory.length, state.currentTaskTodos?.length])
 
 	const [didHydrateState, setDidHydrateState] = useState(false)
+	const [isSessionLoading, setIsSessionLoading] = useState(false)
 	const [showWelcome, setShowWelcome] = useState(false)
 	const [theme, setTheme] = useState<any>(undefined)
 	const [filePaths, setFilePaths] = useState<string[]>([])
@@ -514,6 +519,9 @@ export const ExtensionStateContextProvider: React.FC<{
 					}
 					const effectiveTaskId = newState.currentTaskId ?? currentTaskIdRef.current
 					if (effectiveTaskId && !staleMessages && newState.clineMessages) {
+						if (newState.clineMessages.length > 0 || !effectiveTaskId) {
+							setIsSessionLoading(false)
+						}
 						sessionCacheRef.current.set(effectiveTaskId, {
 							currentTaskItem: newState.currentTaskItem,
 							clineMessages: newState.clineMessages,
@@ -523,6 +531,12 @@ export const ExtensionStateContextProvider: React.FC<{
 							currentApiConfigName: newState.currentApiConfigName,
 							pendingChanges: [],
 						})
+					} else if (
+						!staleMessages &&
+						newState.currentTaskId === undefined &&
+						newState.clineMessages !== undefined
+					) {
+						setIsSessionLoading(false)
 					}
 					setShowWelcome(!checkExistKey(newState.apiConfiguration, newState.zooCodeIsAuthenticated))
 					setDidHydrateState(true)
@@ -556,12 +570,24 @@ export const ExtensionStateContextProvider: React.FC<{
 					}
 					break
 				}
+				case "sessionTabsUpdated": {
+					const nextTabs = message.sessionTabs ?? []
+					const liveIds = new Set(nextTabs.map((t) => t.taskId))
+					for (const cachedId of sessionCacheRef.current.keys()) {
+						if (!liveIds.has(cachedId)) {
+							sessionCacheRef.current.delete(cachedId)
+						}
+					}
+					setState((prevState) => ({
+						...prevState,
+						sessionTabs: nextTabs,
+					}))
+					break
+				}
 				case "sessionSwitched": {
 					const incoming = message.state ?? {}
-					const staleMessages = messagesAreStale(incoming, clineMessagesSeqRef.current)
-					if (staleMessages) {
-						break
-					}
+					const sameTask = incoming.currentTaskId === currentTaskIdRef.current
+					const staleMessages = sameTask && messagesAreStale(incoming, clineMessagesSeqRef.current)
 					if (
 						incoming.clineMessagesSeq !== undefined &&
 						(clineMessagesSeqRef.current === undefined ||
@@ -570,9 +596,51 @@ export const ExtensionStateContextProvider: React.FC<{
 						clineMessagesSeqRef.current = incoming.clineMessagesSeq
 					}
 
+					const isLoadingIncoming = message.isLoadingSession === true
+					const cachedForTarget = incoming.currentTaskId
+						? sessionCacheRef.current.get(incoming.currentTaskId)
+						: undefined
+
+					if (
+						isLoadingIncoming &&
+						incoming.currentTaskId &&
+						cachedForTarget &&
+						cachedForTarget.clineMessages.length > 0
+					) {
+						setIsSessionLoading(false)
+						currentTaskIdRef.current = incoming.currentTaskId
+						messagesRef.current = cachedForTarget.clineMessages
+						setPendingChanges(cachedForTarget.pendingChanges)
+						setState((prevState) => ({
+							...prevState,
+							currentTaskId: incoming.currentTaskId,
+							currentTaskItem: incoming.currentTaskItem ?? cachedForTarget.currentTaskItem,
+							clineMessages: cachedForTarget.clineMessages,
+							clineMessagesSeq: incoming.clineMessagesSeq ?? prevState.clineMessagesSeq,
+							currentTaskTodos: cachedForTarget.currentTaskTodos,
+							messageQueue: cachedForTarget.messageQueue,
+							sessionTabs: incoming.sessionTabs ?? prevState.sessionTabs,
+							mode: incoming.mode ?? cachedForTarget.mode ?? prevState.mode,
+							currentApiConfigName:
+								incoming.currentApiConfigName ??
+								cachedForTarget.currentApiConfigName ??
+								prevState.currentApiConfigName,
+						}))
+						break
+					}
+
+					if (staleMessages) {
+						setState((prevState) => ({
+							...prevState,
+							sessionTabs: incoming.sessionTabs ?? prevState.sessionTabs,
+						}))
+						break
+					}
+
+					setIsSessionLoading(isLoadingIncoming)
+
 					const nextMessages = incoming.clineMessages ?? []
 					const prevMessages = messagesRef.current
-					const sameTask = incoming.currentTaskId === currentTaskIdRef.current
 					const prevLast = prevMessages[prevMessages.length - 1]
 					const nextLast = nextMessages[nextMessages.length - 1]
 					const messagesMatchCache =
@@ -597,7 +665,7 @@ export const ExtensionStateContextProvider: React.FC<{
 
 					const nextPending = message.pendingChanges ?? []
 					setPendingChanges(nextPending)
-					if (incoming.currentTaskId) {
+					if (incoming.currentTaskId && !isLoadingIncoming && resolvedMessages.length > 0) {
 						sessionCacheRef.current.set(incoming.currentTaskId, {
 							currentTaskItem: incoming.currentTaskItem,
 							clineMessages: resolvedMessages,
@@ -759,9 +827,16 @@ export const ExtensionStateContextProvider: React.FC<{
 						}
 						// Keep UI semantics consistent with extension: newest-first ordering.
 						nextHistory.sort((a, b) => b.ts - a.ts)
+						const updatedTitle = (item.title || item.autoTitle || item.task || "")
+							.replace(/\s+/g, " ")
+							.slice(0, 80)
+						const nextSessionTabs = (prevState.sessionTabs ?? []).map((tab) =>
+							tab.taskId === item.id ? { ...tab, title: updatedTitle } : tab,
+						)
 						return {
 							...prevState,
 							taskHistory: nextHistory,
+							sessionTabs: nextSessionTabs,
 							currentTaskItem:
 								prevState.currentTaskItem?.id === item.id ||
 								(!prevState.currentTaskItem && prevState.currentTaskId === item.id)
@@ -983,18 +1058,24 @@ export const ExtensionStateContextProvider: React.FC<{
 			skills,
 			rules,
 			pendingChanges,
+			isSessionLoading,
 			showWorktreesInHomeScreen: state.showWorktreesInHomeScreen ?? true,
-			switchSessionOptimistically: (taskId?: string) => {
+			switchSessionOptimistically: (taskId?: string, historyItem?: HistoryItem) => {
+				const cachedTarget = taskId ? sessionCacheRef.current.get(taskId) : undefined
+				const hasCachedMessages = Boolean(cachedTarget && cachedTarget.clineMessages.length > 0)
 				if (!taskId) {
 					setPendingChanges([])
+					setIsSessionLoading(false)
+				} else if (hasCachedMessages && cachedTarget) {
+					setPendingChanges(cachedTarget.pendingChanges)
+					setIsSessionLoading(false)
 				} else {
-					const cachedTarget = sessionCacheRef.current.get(taskId)
-					if (cachedTarget) {
-						setPendingChanges(cachedTarget.pendingChanges)
-					}
+					setPendingChanges([])
+					setIsSessionLoading(true)
 				}
+
 				setState((prevState) => {
-					if (prevState.currentTaskId) {
+					if (prevState.currentTaskId && prevState.clineMessages.length > 0) {
 						sessionCacheRef.current.set(prevState.currentTaskId, {
 							currentTaskItem: prevState.currentTaskItem,
 							clineMessages: prevState.clineMessages,
@@ -1005,11 +1086,36 @@ export const ExtensionStateContextProvider: React.FC<{
 							pendingChanges,
 						})
 					}
-					const nextSessionTabs = (prevState.sessionTabs ?? []).map((t) => ({
+					const baseTabs = prevState.sessionTabs ?? []
+					const hasTargetTab = Boolean(taskId && baseTabs.some((t) => t.taskId === taskId))
+					const resolvedHistoryItem =
+						historyItem ?? (taskId ? prevState.taskHistory.find((h) => h.id === taskId) : undefined)
+					let nextSessionTabs = baseTabs.map((t) => ({
 						...t,
 						isActive: Boolean(taskId && t.taskId === taskId),
 						hasUnread: taskId && t.taskId === taskId ? false : t.hasUnread,
 					}))
+					if (taskId && !hasTargetTab) {
+						const title = (
+							resolvedHistoryItem?.title ||
+							resolvedHistoryItem?.autoTitle ||
+							resolvedHistoryItem?.task ||
+							""
+						)
+							.replace(/\s+/g, " ")
+							.slice(0, 80)
+						nextSessionTabs = [
+							...nextSessionTabs.filter((t) => t.status !== "draft"),
+							{
+								taskId,
+								title,
+								status: resolvedHistoryItem?.status === "completed" ? "completed" : "idle",
+								isActive: true,
+								hasUnread: false,
+								parentTaskId: resolvedHistoryItem?.parentTaskId,
+							},
+						]
+					}
 					if (!taskId) {
 						currentTaskIdRef.current = undefined
 						messagesRef.current = []
@@ -1023,24 +1129,111 @@ export const ExtensionStateContextProvider: React.FC<{
 							sessionTabs: nextSessionTabs,
 						}
 					}
-					const cached = sessionCacheRef.current.get(taskId)
-					if (!cached) {
+					if (hasCachedMessages && cachedTarget) {
+						currentTaskIdRef.current = taskId
+						messagesRef.current = cachedTarget.clineMessages
 						return {
 							...prevState,
+							currentTaskId: taskId,
+							currentTaskItem: cachedTarget.currentTaskItem ?? resolvedHistoryItem,
+							clineMessages: cachedTarget.clineMessages,
+							currentTaskTodos: cachedTarget.currentTaskTodos,
+							messageQueue: cachedTarget.messageQueue,
+							mode: cachedTarget.mode ?? prevState.mode,
+							currentApiConfigName: cachedTarget.currentApiConfigName ?? prevState.currentApiConfigName,
 							sessionTabs: nextSessionTabs,
 						}
 					}
 					currentTaskIdRef.current = taskId
-					messagesRef.current = cached.clineMessages
+					messagesRef.current = []
 					return {
 						...prevState,
 						currentTaskId: taskId,
-						currentTaskItem: cached.currentTaskItem,
-						clineMessages: cached.clineMessages,
-						currentTaskTodos: cached.currentTaskTodos,
-						messageQueue: cached.messageQueue,
-						mode: cached.mode ?? prevState.mode,
-						currentApiConfigName: cached.currentApiConfigName ?? prevState.currentApiConfigName,
+						currentTaskItem: resolvedHistoryItem,
+						clineMessages: [],
+						currentTaskTodos: [],
+						messageQueue: [],
+						mode: resolvedHistoryItem?.mode ?? prevState.mode,
+						currentApiConfigName: resolvedHistoryItem?.apiConfigName ?? prevState.currentApiConfigName,
+						sessionTabs: nextSessionTabs,
+					}
+				})
+			},
+			closeSessionTabOptimistically: (taskId: string) => {
+				sessionCacheRef.current.delete(taskId)
+				clearSessionScrollSnapshot(taskId)
+				setState((prevState) => {
+					const nonDraftTabs = (prevState.sessionTabs ?? []).filter((t) => t.status !== "draft")
+					const closedIndex = nonDraftTabs.findIndex((t) => t.taskId === taskId)
+					const remainingTabs = nonDraftTabs.filter((t) => t.taskId !== taskId)
+					const closingActive =
+						prevState.currentTaskId === taskId ||
+						nonDraftTabs.some((t) => t.taskId === taskId && t.isActive)
+
+					if (!closingActive) {
+						return {
+							...prevState,
+							sessionTabs: remainingTabs,
+						}
+					}
+
+					const fallbackTab =
+						closedIndex !== -1 && remainingTabs.length > 0
+							? remainingTabs[Math.min(closedIndex, remainingTabs.length - 1)]
+							: remainingTabs[remainingTabs.length - 1]
+
+					if (!fallbackTab) {
+						currentTaskIdRef.current = undefined
+						messagesRef.current = []
+						setPendingChanges([])
+						setIsSessionLoading(false)
+						return {
+							...prevState,
+							currentTaskId: undefined,
+							currentTaskItem: undefined,
+							clineMessages: [],
+							currentTaskTodos: [],
+							messageQueue: [],
+							sessionTabs: [],
+						}
+					}
+
+					const nextSessionTabs = remainingTabs.map((t) => ({
+						...t,
+						isActive: t.taskId === fallbackTab.taskId,
+						hasUnread: t.taskId === fallbackTab.taskId ? false : t.hasUnread,
+					}))
+					const cachedFallback = sessionCacheRef.current.get(fallbackTab.taskId)
+					if (cachedFallback && cachedFallback.clineMessages.length > 0) {
+						currentTaskIdRef.current = fallbackTab.taskId
+						messagesRef.current = cachedFallback.clineMessages
+						setPendingChanges(cachedFallback.pendingChanges)
+						setIsSessionLoading(false)
+						return {
+							...prevState,
+							currentTaskId: fallbackTab.taskId,
+							currentTaskItem: cachedFallback.currentTaskItem,
+							clineMessages: cachedFallback.clineMessages,
+							currentTaskTodos: cachedFallback.currentTaskTodos,
+							messageQueue: cachedFallback.messageQueue,
+							mode: cachedFallback.mode ?? prevState.mode,
+							currentApiConfigName: cachedFallback.currentApiConfigName ?? prevState.currentApiConfigName,
+							sessionTabs: nextSessionTabs,
+						}
+					}
+
+					const fallbackHistoryItem = prevState.taskHistory.find((h) => h.id === fallbackTab.taskId)
+					currentTaskIdRef.current = fallbackTab.taskId
+					messagesRef.current = []
+					setPendingChanges([])
+					setIsSessionLoading(true)
+					return {
+						...prevState,
+						currentTaskId: fallbackTab.taskId,
+						currentTaskItem: fallbackHistoryItem,
+						clineMessages: [],
+						currentTaskTodos: [],
+						messageQueue: [],
 						sessionTabs: nextSessionTabs,
 					}
 				})
@@ -1068,6 +1261,7 @@ export const ExtensionStateContextProvider: React.FC<{
 			skills,
 			rules,
 			pendingChanges,
+			isSessionLoading,
 			setters,
 		],
 	)

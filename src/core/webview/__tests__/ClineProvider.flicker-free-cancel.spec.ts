@@ -471,11 +471,11 @@ describe("ClineProvider flicker-free cancel", () => {
 		expect(mockTask2.emit).toHaveBeenCalledWith("taskFocused")
 	})
 
-	it("should remove task from stack when creating different task", async () => {
+	it("should keep existing background task on stack when creating different task", async () => {
 		// Setup: Add a task to the registry first
 		seedRegistry(provider, mockTask1)
 
-		// Spy on removeClineFromStack to verify it IS called
+		// Spy on removeClineFromStack to verify multi-session tabs preserve existing tasks
 		const removeClineFromStackSpy = vi.spyOn(provider, "removeClineFromStack").mockImplementation(async () => {
 			provider["taskRegistry"].pop()
 		})
@@ -495,8 +495,9 @@ describe("ClineProvider flicker-free cancel", () => {
 		// Act: Create task with different history item
 		await provider.createTaskWithHistoryItem(historyItem)
 
-		// Assert: removeClineFromStack should be called
-		expect(removeClineFromStackSpy).toHaveBeenCalled()
+		// Assert: existing task stays open in registry alongside the newly opened tab
+		expect(removeClineFromStackSpy).not.toHaveBeenCalled()
+		expect(provider["taskRegistry"].getById("task-1")).toBeDefined()
 	})
 
 	it("should handle empty stack gracefully during rehydration attempt", async () => {
@@ -520,11 +521,11 @@ describe("ClineProvider flicker-free cancel", () => {
 			workspace: "/test/workspace",
 		}
 
-		// Act: Should not error and should call removeClineFromStack
+		// Act: Should not error and should push the rehydrated task without removing anything
 		await provider.createTaskWithHistoryItem(historyItem)
 
-		// Assert: removeClineFromStack should be called (no current task to rehydrate)
-		expect(removeClineFromStackSpy).toHaveBeenCalled()
+		// Assert: removeClineFromStack is not called on an empty stack
+		expect(removeClineFromStackSpy).not.toHaveBeenCalled()
 	})
 
 	it("should maintain task stack integrity during flicker-free replacement", async () => {
@@ -1095,6 +1096,107 @@ describe("ClineProvider flicker-free cancel", () => {
 		// No history writes — lifecycle only
 		expect(updateTaskHistorySpy).not.toHaveBeenCalled()
 		expect(provider.getTaskWithId).not.toHaveBeenCalled()
+	})
+
+	it("showTaskWithId posts immediate loading sessionSwitched and drops superseded navigation", async () => {
+		const posted: unknown[] = []
+		provider.postMessageToWebview = vi.fn().mockImplementation(async (msg) => {
+			posted.push(msg)
+		})
+		const historyA: HistoryItem = {
+			id: "hist-a",
+			number: 1,
+			task: "Task A",
+			title: "Custom Title A",
+			ts: 100,
+			tokensIn: 0,
+			tokensOut: 0,
+			totalCost: 0,
+		}
+		vi.spyOn(provider.taskHistoryStore, "get").mockImplementation((id: string) =>
+			id === "hist-a" ? historyA : undefined,
+		)
+		vi.spyOn(provider.taskHistoryStore, "getAll").mockImplementation(() => [historyA])
+
+		let resolveCreate!: (task: CreatedHistoryTask) => void
+		const createSpy = vi.spyOn(provider, "createTaskWithHistoryItem").mockImplementation(
+			() =>
+				new Promise<CreatedHistoryTask>((resolve) => {
+					resolveCreate = resolve
+				}),
+		)
+
+		const showPromise = provider.showTaskWithId("hist-a")
+		await Promise.resolve()
+		await Promise.resolve()
+
+		expect(posted).toContainEqual({ type: "action", action: "chatButtonClicked" })
+		expect(posted).toContainEqual(
+			expect.objectContaining({
+				type: "sessionSwitched",
+				isLoadingSession: true,
+				state: expect.objectContaining({
+					currentTaskId: "hist-a",
+					clineMessages: [],
+					sessionTabs: expect.arrayContaining([
+						expect.objectContaining({ taskId: "hist-a", title: "Custom Title A", isActive: true }),
+					]),
+				}),
+			}),
+		)
+
+		// User opens a new session tab before hist-a finishes hydrating
+		await provider.openNewSessionTab()
+		resolveCreate({ taskId: "hist-a" } as unknown as CreatedHistoryTask)
+		await showPromise
+
+		expect(createSpy).toHaveBeenCalledWith(
+			historyA,
+			expect.objectContaining({ expectedNavSeq: expect.any(Number) }),
+		)
+		expect(provider["pendingLoadingTaskId"]).toBeUndefined()
+		expect(provider["isDraftSessionTabOpen"]).toBe(true)
+	})
+
+	it("closeSessionTab selects nearest neighbor tab and supports persisted unhydrated tabs", async () => {
+		const workspaceStore = new Map<string, unknown>()
+		;(
+			provider.context as unknown as {
+				workspaceState: { get: (k: string) => unknown; update: (k: string, v: unknown) => Promise<void> }
+			}
+		).workspaceState = {
+			get: (k: string) => workspaceStore.get(k),
+			update: async (k: string, v: unknown) => {
+				workspaceStore.set(k, v)
+			},
+		}
+		provider.postMessageToWebview = vi.fn().mockResolvedValue(undefined)
+		vi.spyOn(provider.taskHistoryStore, "get").mockImplementation((id: string) => ({
+			id,
+			number: 1,
+			task: `Title ${id}`,
+			ts: 100,
+			tokensIn: 0,
+			tokensOut: 0,
+			totalCost: 0,
+		}))
+		vi.spyOn(provider.taskHistoryStore, "getAll").mockImplementation(() => [])
+
+		const t1 = { taskId: "t1", instanceId: "i1", emit: vi.fn(), abortTask: vi.fn().mockResolvedValue(undefined) }
+		const t2 = { taskId: "t2", instanceId: "i2", emit: vi.fn(), abortTask: vi.fn().mockResolvedValue(undefined) }
+		const t3 = { taskId: "t3", instanceId: "i3", emit: vi.fn(), abortTask: vi.fn().mockResolvedValue(undefined) }
+		seedRegistry(provider, t1, t2, t3)
+		provider["openSessionTabIds"] = ["t1", "t2", "t3"]
+		provider["taskRegistry"].setCurrent("t2")
+		provider["activeSessionTabId"] = "t2"
+
+		await provider.closeSessionTab("t2")
+
+		// Closing middle active tab t2 focuses nearest right neighbor t3
+		expect(provider.getCurrentTask()?.taskId).toBe("t3")
+		expect(provider["openSessionTabIds"]).toEqual(["t1", "t3"])
+		expect(workspaceStore.get("zooCode.openSessionTabIds")).toEqual(["t1", "t3"])
+		expect(workspaceStore.get("zooCode.activeSessionTabId")).toBe("t3")
 	})
 
 	afterAll(() => {

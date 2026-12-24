@@ -21,6 +21,31 @@ const USER_SCROLL_GRACE_MS = 300
 const BOTTOM_THRESHOLD_PX = 10
 const RESUME_AT_BOTTOM_THRESHOLD_PX = 4
 const PROGRAMMATIC_SCROLL_WINDOW_MS = 80
+const MAX_SAVED_SCROLL_SNAPSHOTS = 50
+
+interface SessionScrollSnapshot {
+	isAtBottom: boolean
+	scrollTop: number
+}
+
+const sessionScrollSnapshots = new Map<string, SessionScrollSnapshot>()
+
+function saveSessionScrollSnapshot(key: string, snapshot: SessionScrollSnapshot): void {
+	if (sessionScrollSnapshots.has(key)) {
+		sessionScrollSnapshots.delete(key)
+	}
+	sessionScrollSnapshots.set(key, snapshot)
+	if (sessionScrollSnapshots.size > MAX_SAVED_SCROLL_SNAPSHOTS) {
+		const oldest = sessionScrollSnapshots.keys().next().value
+		if (oldest !== undefined) {
+			sessionScrollSnapshots.delete(oldest)
+		}
+	}
+}
+
+export function clearSessionScrollSnapshot(key: string): void {
+	sessionScrollSnapshots.delete(key)
+}
 
 // ---------------------------------------------------------------------------
 // Types
@@ -67,6 +92,7 @@ export interface UseScrollLifecycleOptions {
 	scrollViewportRef: React.RefObject<HTMLDivElement | null>
 	itemCount: number
 	taskTs: number | undefined
+	scrollKey?: string | number
 	isStreaming: boolean
 	isHidden: boolean
 	hasTask: boolean
@@ -94,10 +120,13 @@ export function useScrollLifecycle({
 	scrollViewportRef,
 	itemCount,
 	taskTs,
+	scrollKey,
 	isStreaming,
 	isHidden,
 	hasTask,
 }: UseScrollLifecycleOptions): UseScrollLifecycleReturn {
+	const resolvedScrollKey =
+		scrollKey !== undefined ? String(scrollKey) : taskTs !== undefined ? String(taskTs) : undefined
 	// --- Mounted guard ---
 	const isMountedRef = useRef(true)
 
@@ -270,7 +299,7 @@ export function useScrollLifecycle({
 		}
 	}, [cancelReanchorFrame, clearHydrationWindow, scrollToBottomDebounced])
 
-	// Task switch: reset and begin a short hydration window
+	// Task switch: save outgoing session scroll state and restore or hydrate incoming
 	useEffect(() => {
 		isAtBottomRef.current = false
 		lastScrollTopRef.current = null
@@ -278,7 +307,29 @@ export function useScrollLifecycle({
 		clearHydrationWindow()
 		cancelReanchorFrame()
 
-		if (taskTs) {
+		let restoreFrameA: number | null = null
+		let restoreFrameB: number | null = null
+		const viewportEl = scrollViewportRef.current
+
+		const snapshot = resolvedScrollKey ? sessionScrollSnapshots.get(resolvedScrollKey) : undefined
+		if (taskTs && snapshot && !snapshot.isAtBottom) {
+			scrollPhaseRef.current = "USER_BROWSING_HISTORY"
+			syncOverflowAnchor()
+			setShowScrollToBottom(true)
+			restoreFrameA = requestAnimationFrame(() => {
+				restoreFrameB = requestAnimationFrame(() => {
+					const el = viewportEl ?? scrollViewportRef.current
+					if (el && scrollPhaseRef.current === "USER_BROWSING_HISTORY") {
+						lastProgrammaticScrollAtRef.current = performance.now()
+						el.scrollTop = snapshot.scrollTop
+						lastScrollTopRef.current = el.scrollTop
+						isAtBottomRef.current =
+							!isScrollableElement(el) || getDistanceFromBottom(el) <= BOTTOM_THRESHOLD_PX
+						setShowScrollToBottom(!isAtBottomRef.current)
+					}
+				})
+			})
+		} else if (taskTs) {
 			scrollPhaseRef.current = "HYDRATING_PINNED_TO_BOTTOM"
 			syncOverflowAnchor()
 			setShowScrollToBottom(false)
@@ -290,10 +341,37 @@ export function useScrollLifecycle({
 		}
 
 		return () => {
+			if (restoreFrameA !== null) {
+				cancelAnimationFrame(restoreFrameA)
+			}
+			if (restoreFrameB !== null) {
+				cancelAnimationFrame(restoreFrameB)
+			}
+			if (resolvedScrollKey && taskTs) {
+				const el = viewportEl
+				if (el) {
+					const isAtBottom =
+						scrollPhaseRef.current !== "USER_BROWSING_HISTORY" ||
+						!isScrollableElement(el) ||
+						getDistanceFromBottom(el) <= BOTTOM_THRESHOLD_PX
+					saveSessionScrollSnapshot(resolvedScrollKey, {
+						isAtBottom,
+						scrollTop: el.scrollTop,
+					})
+				}
+			}
 			clearHydrationWindow()
 			cancelReanchorFrame()
 		}
-	}, [cancelReanchorFrame, clearHydrationWindow, startHydrationWindow, syncOverflowAnchor, taskTs])
+	}, [
+		cancelReanchorFrame,
+		clearHydrationWindow,
+		resolvedScrollKey,
+		scrollViewportRef,
+		startHydrationWindow,
+		syncOverflowAnchor,
+		taskTs,
+	])
 
 	// Follow newly appended items when anchored or hydrating
 	useEffect(() => {

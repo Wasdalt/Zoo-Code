@@ -237,7 +237,8 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 								data-testid="history-new-chat-button"
 								aria-label={t("chat:startNewTask.title", { defaultValue: "New conversation" })}
 								onClick={() => {
-									vscode.postMessage({ type: "clearTask" })
+									ext?.switchSessionOptimistically?.(undefined)
+									vscode.postMessage({ type: "newSessionTab" })
 									onDone()
 								}}
 								className="inline-flex items-center justify-center size-7 rounded-md bg-transparent border-0 text-vscode-descriptionForeground hover:text-vscode-foreground hover:bg-vscode-toolbar-hoverBackground transition-colors cursor-pointer">

@@ -50,6 +50,7 @@ const TaskItem = ({
 		if (isSelectionMode && onToggleSelection) {
 			onToggleSelection(item.id, !isSelected)
 		} else {
+			ext?.switchSessionOptimistically?.(item.id, item)
 			vscode.postMessage({ type: "showTaskWithId", text: item.id })
 		}
 	}

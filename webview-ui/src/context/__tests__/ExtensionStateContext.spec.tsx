@@ -1183,4 +1183,118 @@ describe("mergeExtensionState", () => {
 			expect(result.clineMessagesSeq).toBe(1)
 		})
 	})
+
+	describe("session tabs optimistic switching & loading state", () => {
+		const SessionTabsHarness = () => {
+			const {
+				currentTaskId,
+				clineMessages,
+				sessionTabs,
+				isSessionLoading,
+				switchSessionOptimistically,
+				closeSessionTabOptimistically,
+			} = useExtensionState()
+
+			return (
+				<div>
+					<div data-testid="st-task-id">{currentTaskId ?? "none"}</div>
+					<div data-testid="st-loading">{String(Boolean(isSessionLoading))}</div>
+					<div data-testid="st-msgs">{JSON.stringify(clineMessages)}</div>
+					<div data-testid="st-tabs">{JSON.stringify(sessionTabs)}</div>
+					<button
+						data-testid="st-switch-uncached"
+						onClick={() =>
+							switchSessionOptimistically("t2", {
+								id: "t2",
+								number: 2,
+								ts: 200,
+								task: "Uncached history task",
+								tokensIn: 0,
+								tokensOut: 0,
+								totalCost: 0,
+							})
+						}>
+						Switch T2
+					</button>
+					<button data-testid="st-switch-t1" onClick={() => switchSessionOptimistically("t1")}>
+						Switch T1
+					</button>
+					<button data-testid="st-close-t2" onClick={() => closeSessionTabOptimistically?.("t2")}>
+						Close T2
+					</button>
+				</div>
+			)
+		}
+
+		it("clears previous messages, sets isSessionLoading, and handles sessionTabsUpdated + nearest neighbor close", () => {
+			render(
+				<ExtensionStateContextProvider
+					initialState={{
+						currentTaskId: "t1",
+						clineMessages: [{ ts: 1, type: "say", say: "text", text: "from t1" }],
+						sessionTabs: [
+							{ taskId: "t1", title: "One", status: "idle", isActive: true },
+							{ taskId: "t3", title: "Three", status: "completed", isActive: false },
+						],
+					}}>
+					<SessionTabsHarness />
+				</ExtensionStateContextProvider>,
+			)
+
+			// Clicking an uncached history task clears t1 messages immediately and enters loading state
+			act(() => {
+				screen.getByTestId("st-switch-uncached").click()
+			})
+			expect(screen.getByTestId("st-task-id").textContent).toBe("t2")
+			expect(screen.getByTestId("st-loading").textContent).toBe("true")
+			expect(JSON.parse(screen.getByTestId("st-msgs").textContent!)).toEqual([])
+			const tabsAfterSwitch = JSON.parse(screen.getByTestId("st-tabs").textContent!)
+			expect(tabsAfterSwitch.map((t: { taskId: string }) => t.taskId)).toEqual(["t1", "t3", "t2"])
+
+			// Lightweight sessionTabsUpdated refreshes tab statuses without wiping messages
+			act(() => {
+				window.dispatchEvent(
+					new MessageEvent("message", {
+						data: {
+							type: "sessionTabsUpdated",
+							sessionTabs: [
+								{ taskId: "t1", title: "One", status: "idle", isActive: false },
+								{ taskId: "t2", title: "Two hydrated", status: "running", isActive: true },
+								{ taskId: "t3", title: "Three", status: "completed", isActive: false },
+							],
+						},
+					}),
+				)
+			})
+			const updatedTabs = JSON.parse(screen.getByTestId("st-tabs").textContent!)
+			expect(updatedTabs[1]).toMatchObject({ taskId: "t2", status: "running", title: "Two hydrated" })
+
+			// Hydrated sessionSwitched clears isSessionLoading
+			act(() => {
+				window.dispatchEvent(
+					new MessageEvent("message", {
+						data: {
+							type: "sessionSwitched",
+							isLoadingSession: false,
+							state: {
+								currentTaskId: "t2",
+								clineMessages: [{ ts: 2, type: "say", say: "text", text: "from t2" }],
+								clineMessagesSeq: 10,
+							},
+						},
+					}),
+				)
+			})
+			expect(screen.getByTestId("st-loading").textContent).toBe("false")
+			expect(JSON.parse(screen.getByTestId("st-msgs").textContent!)).toEqual([
+				{ ts: 2, type: "say", say: "text", text: "from t2" },
+			])
+
+			// Closing active middle tab t2 focuses nearest neighbor t3
+			act(() => {
+				screen.getByTestId("st-close-t2").click()
+			})
+			expect(screen.getByTestId("st-task-id").textContent).toBe("t3")
+		})
+	})
 })

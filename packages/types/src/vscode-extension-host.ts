@@ -184,6 +184,7 @@ export interface ExtensionMessage {
 		| "originalContent"
 		| "pendingChanges"
 		| "sessionSwitched"
+		| "sessionTabsUpdated"
 		| "rooHistoryImportProgress"
 		| "themeFixtureProbeRequest"
 		| "diagnosticsRequest"
@@ -283,6 +284,8 @@ export interface ExtensionMessage {
 	skills?: SkillMetadata[] // For skills response
 	rules?: RuleMetadata[] // For rules response
 	pendingChanges?: PendingFileChangeSummary[] // Pending unreviewed AI edits per file
+	sessionTabs?: SessionTabInfo[]
+	isLoadingSession?: boolean
 	modes?: { slug: string; name: string }[] // For modes response
 	rooHistoryImportProgress?: {
 		status: "starting" | "copying" | "finished" | "failed"

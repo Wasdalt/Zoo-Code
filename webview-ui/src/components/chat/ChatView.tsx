@@ -64,6 +64,7 @@ import { StandardTooltip, Button } from "@src/components/ui"
 import TelemetryBanner from "../common/TelemetryBanner"
 import VersionIndicator from "../common/VersionIndicator"
 import { ChatSessionTabs } from "./ChatSessionTabs"
+import { StatusSpinner } from "./StatusSpinner"
 import HistoryPreview from "../history/HistoryPreview"
 import Announcement from "./Announcement"
 import ChatRow from "./ChatRow"
@@ -165,6 +166,7 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 		messageQueue = [],
 		telemetrySetting,
 		pendingChanges,
+		isSessionLoading = false,
 	} = useExtensionState()
 
 	// Show a WarningRow when the user sends a message with a retired provider.
@@ -1690,6 +1692,7 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 		scrollViewportRef,
 		itemCount: feedItems.length,
 		taskTs: task?.ts,
+		scrollKey: currentTaskId ?? task?.ts,
 		isStreaming,
 		isHidden,
 		hasTask: !!task,
@@ -2307,6 +2310,15 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 						</div>
 					)}
 				</>
+			) : isSessionLoading && currentTaskId ? (
+				<div
+					data-testid="session-loading-state"
+					className="flex-1 flex flex-col items-center justify-center gap-2.5 p-6 min-h-0 text-vscode-descriptionForeground">
+					<StatusSpinner className="size-5 text-vscode-focusBorder" />
+					<span className="text-xs">
+						{t("chat:sessionTabs.loading", { defaultValue: "Loading session..." })}
+					</span>
+				</div>
 			) : (
 				<div className="flex flex-col h-full p-6 min-h-0 overflow-y-auto gap-4 relative">
 					<div className="flex flex-col items-start gap-2 my-auto min-[400px]:px-6">
