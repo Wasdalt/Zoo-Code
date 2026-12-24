@@ -75,6 +75,7 @@ import {
 	DEFAULT_TERMINAL_SANDBOX_ALLOW_NETWORK,
 	DEFAULT_TERMINAL_SANDBOX_WRITABLE_PATHS,
 	DEFAULT_TERMINAL_SANDBOX_ALLOWED_HOSTS,
+	DEFAULT_TERMINAL_OUTPUT_PREVIEW_SIZE,
 	DEFAULT_AUTO_CLOSE_ZOO_OPENED_FILES,
 	DEFAULT_AUTO_CLOSE_ZOO_OPENED_FILES_AFTER_USER_EDITED,
 	DEFAULT_AUTO_CLOSE_ZOO_OPENED_NEW_FILES,
@@ -138,6 +139,7 @@ import { setTtsEnabled, setTtsSpeed } from "../../utils/tts"
 import { getWorkspaceGitInfo } from "../../utils/git"
 import { getWorkspacePath } from "../../utils/path"
 import { OrganizationAllowListViolationError } from "../../utils/errors"
+import { isValidTaskStorageId } from "../../utils/taskStoragePath"
 
 import { getPanel, setPanel } from "../../activate/registerCommands"
 
@@ -158,6 +160,7 @@ import {
 } from "../auto-approval/commandScope"
 import { PendingActionSettlementError, Task } from "../task/Task"
 
+import { queueTelemetryConsentUpdate } from "../config/telemetryConsentQueue"
 import { webviewMessageHandler } from "./webviewMessageHandler"
 import type { WebviewFocusTracker } from "./WebviewFocusTracker"
 import type { ClineMessage, MentionSegment, TodoItem } from "@roo-code/types"
@@ -459,7 +462,7 @@ export class ClineProvider
 
 	public isViewLaunched = false
 	public settingsImportedAt?: number
-	public readonly latestAnnouncementId = "dec-2026-v3.102.0-models-terminal-mcp-gating" // v3.102.0 new models, inline terminal shell, and MCP task-tool gating
+	public readonly latestAnnouncementId = "dec-2026-v3.104.0-models-removals-security" // v3.104.0 new models, breaking removals, security and reliability fixes
 	public readonly providerSettingsManager: ProviderSettingsManager
 	public readonly customModesManager: CustomModesManager
 	private readonly scheduleService: ScheduleService
@@ -1498,6 +1501,14 @@ export class ClineProvider
 
 	public static getAllInstances(): ClineProvider[] {
 		return Array.from(this.activeInstances)
+	}
+
+	public static async broadcastTelemetryState(origin?: ClineProvider): Promise<void> {
+		await Promise.all(
+			this.getAllInstances()
+				.filter((provider) => provider !== origin && provider.viewLaunched)
+				.map((provider) => provider.postStateToWebviewWithoutClineMessages()),
+		)
 	}
 
 	public static async getInstance(): Promise<ClineProvider | undefined> {
@@ -3084,12 +3095,11 @@ export class ClineProvider
 	}
 
 	async handleZooCodeCallback() {
-		const { getCachedZooCodeToken, getZooCodeBaseUrl } = await import("../../services/zoo-code-auth")
+		const { getCachedZooCodeToken } = await import("../../services/zoo-code-auth")
 		if (!getCachedZooCodeToken()) return
 
 		try {
 			const gatewayName = "Zoo Gateway"
-			const baseUrl = `${getZooCodeBaseUrl()}/api/gateway/v1`
 			const profiles = await this.providerSettingsManager.listConfig()
 			const gatewayProfiles = profiles.filter((profile) => profile.apiProvider === providerIdentifiers.zooGateway)
 
@@ -3100,7 +3110,6 @@ export class ClineProvider
 					{
 						apiProvider: providerIdentifiers.zooGateway,
 						zooGatewayModelId: apiConfiguration.zooGatewayModelId,
-						zooGatewayBaseUrl: baseUrl,
 					},
 					{ ifAbsent: true },
 				)
@@ -3111,14 +3120,13 @@ export class ClineProvider
 				const { zooSessionToken, ...settings } = await this.providerSettingsManager.getProfile({
 					name: entry.name,
 				})
-				if (settings.zooGatewayBaseUrl === baseUrl && !zooSessionToken) continue
+				if (!zooSessionToken) continue
 
-				const updated = { ...settings, zooGatewayBaseUrl: baseUrl }
 				const active =
 					this.contextProxy.getProviderSettings().apiProvider === providerIdentifiers.zooGateway &&
 					this.contextProxy.getValues().currentApiConfigName === entry.name
-				if (active) await this.upsertProviderProfile(entry.name, updated, true)
-				else await this.providerSettingsManager.saveConfig(entry.name, updated)
+				if (active) await this.upsertProviderProfile(entry.name, settings, true)
+				else await this.providerSettingsManager.saveConfig(entry.name, settings)
 			}
 		} catch (error) {
 			this.log(
@@ -3158,6 +3166,10 @@ export class ClineProvider
 	// Task history
 
 	private getTaskHistoryItem(id: string): HistoryItem | undefined {
+		if (!isValidTaskStorageId(id)) {
+			return undefined
+		}
+
 		const historyItem = this.taskHistoryStore.get(id)
 
 		// Once initialization and migration succeed, the file-backed store is authoritative.
@@ -3466,6 +3478,10 @@ export class ClineProvider
 	// this function deletes a task from task history, and deletes its checkpoints and delete the task folder
 	// If the task has subtasks (childIds), they will also be deleted recursively
 	async deleteTaskWithId(id: string, cascadeSubtasks: boolean = true) {
+		if (!isValidTaskStorageId(id)) {
+			throw new Error("Invalid task ID")
+		}
+
 		try {
 			await this.getTaskWithId(id)
 
@@ -3479,6 +3495,9 @@ export class ClineProvider
 						const { historyItem: item } = await this.getTaskWithId(taskId)
 						if (item.childIds && item.childIds.length > 0) {
 							for (const childId of item.childIds) {
+								if (!isValidTaskStorageId(childId)) {
+									continue
+								}
 								allIdsToDelete.push(childId)
 								await collectChildIds(childId)
 							}
@@ -3741,6 +3760,7 @@ export class ClineProvider
 			terminalShellIntegrationTimeout,
 			terminalShellIntegrationDisabled,
 			collapseCommandOutputByDefault,
+			terminalOutputPreviewSize,
 			terminalCommandDelay,
 			terminalPowershellCounter,
 			terminalZshClearEolMark,
@@ -3772,7 +3792,6 @@ export class ClineProvider
 			maxOpenTabsContext,
 			maxWorkspaceFiles,
 			disabledTools,
-			telemetrySetting,
 			showRooIgnoredFiles,
 			enableSubfolderRules,
 			language,
@@ -3846,7 +3865,6 @@ export class ClineProvider
 		// The webview uses this value as its PostHog distinct ID, so it must be the
 		// salted hash: the raw machine ID never crosses the webview boundary (issue #830).
 		const machineId = hashDistinctId(vscode.env.machineId)
-		const vscodeTelemetryEnabled = vscode.env.isTelemetryEnabled
 		const cwd = this.cwd
 		const currentTask = this.getCurrentTask()
 		let currentTaskMode: string | undefined
@@ -3890,6 +3908,7 @@ export class ClineProvider
 			// Keep the default unauthenticated state if the optional Zoo Code auth service is unavailable.
 		}
 
+		const telemetrySetting = this.contextProxy.getValue("telemetrySetting") ?? "unset"
 		return {
 			version: this.context.extension?.packageJSON?.version ?? "",
 			apiConfiguration: currentTaskApiConfiguration ?? apiConfiguration,
@@ -3951,6 +3970,7 @@ export class ClineProvider
 			terminalShellIntegrationDisabled: terminalShellIntegrationDisabled ?? true,
 			collapseCommandOutputByDefault:
 				collapseCommandOutputByDefault ?? DEFAULT_COLLAPSE_COMMAND_OUTPUT_BY_DEFAULT,
+			terminalOutputPreviewSize: terminalOutputPreviewSize ?? DEFAULT_TERMINAL_OUTPUT_PREVIEW_SIZE,
 			terminalCommandDelay: terminalCommandDelay ?? 0,
 			terminalPowershellCounter: terminalPowershellCounter ?? false,
 			terminalZshClearEolMark: terminalZshClearEolMark ?? true,
@@ -3987,7 +4007,7 @@ export class ClineProvider
 			telemetrySetting,
 			telemetryKey,
 			machineId,
-			vscodeTelemetryEnabled,
+			vscodeTelemetryEnabled: vscode.env.isTelemetryEnabled,
 			showRooIgnoredFiles: showRooIgnoredFiles ?? false,
 			enableSubfolderRules: enableSubfolderRules ?? false,
 			language: language ?? formatLanguage(vscode.env.language),
@@ -4286,6 +4306,7 @@ export class ClineProvider
 			terminalShellIntegrationDisabled: stateValues.terminalShellIntegrationDisabled ?? true,
 			collapseCommandOutputByDefault:
 				stateValues.collapseCommandOutputByDefault ?? DEFAULT_COLLAPSE_COMMAND_OUTPUT_BY_DEFAULT,
+			terminalOutputPreviewSize: stateValues.terminalOutputPreviewSize ?? DEFAULT_TERMINAL_OUTPUT_PREVIEW_SIZE,
 			terminalCommandDelay: stateValues.terminalCommandDelay ?? 0,
 			terminalPowershellCounter: stateValues.terminalPowershellCounter ?? false,
 			terminalZshClearEolMark: stateValues.terminalZshClearEolMark ?? true,
@@ -4495,7 +4516,13 @@ export class ClineProvider
 			}
 		}
 
-		await this.contextProxy.resetAllState()
+		await queueTelemetryConsentUpdate(async () => {
+			if (TelemetryService.hasInstance()) {
+				TelemetryService.instance.updateTelemetryState(false)
+			}
+			await this.contextProxy.resetAllState()
+			await ClineProvider.broadcastTelemetryState()
+		})
 		await this.providerSettingsManager.resetAllConfigs()
 		// Cached choices point at profiles that no longer exist; re-read the reset mapping.
 		this.localModeConfigIds.clear()
@@ -5025,6 +5052,10 @@ export class ClineProvider
 		} = {},
 		configuration: RooCodeSettings = {},
 	): Promise<Task> {
+		if (options.taskId !== undefined && !isValidTaskStorageId(options.taskId)) {
+			throw new Error("Invalid task ID")
+		}
+
 		if (configuration) {
 			await this.setValues(configuration)
 

@@ -19,7 +19,11 @@ import { ApiStream } from "../transform/stream"
 import { getModelParams } from "../transform/model-params"
 import { filterNonAnthropicBlocks } from "../transform/anthropic-filter"
 import { applyAdaptiveThinkingBudget } from "../transform/auto-reasoning"
-import { getAnthropicProviderReasoning } from "../transform/reasoning"
+import {
+	getAnthropicProviderReasoning,
+	THINKING_BINDING_CONTROLS_BETA,
+	usesThinkingBindingControls,
+} from "../transform/reasoning"
 import { cacheControl, resolveCacheTtl } from "../transform/caching/ttl"
 
 import { BaseProvider } from "./base-provider"
@@ -134,6 +138,7 @@ export class AnthropicHandler extends BaseProvider implements SingleCompletionHa
 		switch (modelId) {
 			case "claude-sonnet-5":
 			case "claude-sonnet-5-5":
+			case "claude-sonnet-5-6":
 			case "claude-sonnet-4-6":
 			case "claude-sonnet-4-5":
 			case "claude-sonnet-4-20250514":
@@ -142,6 +147,7 @@ export class AnthropicHandler extends BaseProvider implements SingleCompletionHa
 			case "claude-opus-4-8":
 			case "claude-opus-5":
 			case "claude-opus-5-5":
+			case "claude-opus-5-6":
 			case "claude-haiku-5-5":
 			case "claude-fable-5-2":
 			case "claude-mythos-5-2":
@@ -213,8 +219,8 @@ export class AnthropicHandler extends BaseProvider implements SingleCompletionHa
 					// the thinking params, so an edited or truncated
 					// conversation drops the affected thinking blocks instead of
 					// failing the whole request.
-					if (modelId === "claude-fable-5-2" || modelId === "claude-mythos-5-2") {
-						betas.push("thinking-binding-controls-2026-08-01")
+					if (usesThinkingBindingControls(modelId)) {
+						betas.push(THINKING_BINDING_CONTROLS_BETA)
 					}
 					const requestOptions: Anthropic.RequestOptions = {
 						headers: { "anthropic-beta": betas.join(",") },
