@@ -738,7 +738,7 @@ export const ChatRowContent = ({
 	// remove the last api_req_started that failed without streaming anything.
 	const apiRequestFailedMessage =
 		isLast && lastModifiedMessage?.ask === "api_req_failed" // if request is retried then the latest message is a api_req_retried
-			? lastModifiedMessage?.text
+			? lastModifiedMessage.text || t("chat:apiRequest.failed")
 			: undefined
 
 	const isCommandExecuting =
@@ -2533,6 +2533,8 @@ export const ChatRowContent = ({
 			}
 		case "ask":
 			switch (message.ask) {
+				case "api_req_failed":
+					return <ErrorRow type="api_failure" message={message.text || t("chat:apiRequest.failed")} />
 				case "mistake_limit_reached":
 					return <ErrorRow type="mistake_limit" message={message.text || ""} errorDetails={message.text} />
 				case "command":

@@ -3660,8 +3660,11 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			if (lastApiReqStartedIndex !== -1) {
 				const lastApiReqStarted = modifiedClineMessages[lastApiReqStartedIndex]
 				const { cost, cancelReason }: ClineApiReqInfo = JSON.parse(lastApiReqStarted.text || "{}")
+				const hasTrailingApiFailed = modifiedClineMessages
+					.slice(lastApiReqStartedIndex + 1)
+					.some((m) => m.type === "ask" && m.ask === "api_req_failed")
 
-				if (cost === undefined && cancelReason === undefined) {
+				if (cost === undefined && cancelReason === undefined && !hasTrailingApiFailed) {
 					modifiedClineMessages.splice(lastApiReqStartedIndex, 1)
 				}
 			}
@@ -6859,10 +6862,9 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 
 				return
 			} else {
-				const { response } = await this.ask(
-					"api_req_failed",
-					error.message ?? JSON.stringify(serializeError(error), null, 2),
-				)
+				const errorMsg =
+					error.message?.trim() || JSON.stringify(serializeError(error), null, 2) || "API request failed"
+				const { response } = await this.ask("api_req_failed", errorMsg)
 
 				if (response !== "yesButtonClicked") {
 					// This will never happen since if noButtonClicked, we will

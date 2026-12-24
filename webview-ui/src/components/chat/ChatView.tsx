@@ -1165,9 +1165,22 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 			}
 		})
 
+		const hasTurnApiReqStarted = (index: number): boolean => {
+			for (let i = index - 1; i >= 0; i--) {
+				const prev = modifiedMessages[i]
+				if (prev.say === "api_req_started") {
+					return true
+				}
+				if (prev.say === "task" || prev.say === "user_feedback" || prev.say === "user_feedback_diff") {
+					return false
+				}
+			}
+			return false
+		}
+
 		// Remove the 500-message limit to prevent array index shifting
 		// Virtuoso is designed to efficiently handle large lists through virtualization
-		const newVisibleMessages = modifiedMessages.filter((message) => {
+		const newVisibleMessages = modifiedMessages.filter((message, index) => {
 			// Old task histories can contain this warning. Zoo Code does not show it now.
 			if (message.say === "too_many_tools_warning") {
 				return false
@@ -1191,11 +1204,10 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 			}
 
 			if (everVisibleMessagesTsRef.current.has(message.ts)) {
-				const alwaysHiddenOnceProcessedAsk: ClineAsk[] = [
-					"api_req_failed",
-					"resume_task",
-					"resume_completed_task",
-				]
+				if (message.ask === "api_req_failed") {
+					return !hasTurnApiReqStarted(index)
+				}
+				const alwaysHiddenOnceProcessedAsk: ClineAsk[] = ["resume_task", "resume_completed_task"]
 				const alwaysHiddenOnceProcessedSay = [
 					"api_req_finished",
 					"api_req_retried",
@@ -1220,6 +1232,7 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 					if (message.text === "") return false
 					break
 				case "api_req_failed":
+					return !hasTurnApiReqStarted(index)
 				case "resume_task":
 				case "resume_completed_task":
 					return false
