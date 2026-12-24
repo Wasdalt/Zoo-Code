@@ -7,14 +7,17 @@ import { promisify } from "util"
 import type OpenAI from "openai"
 import type { Anthropic } from "@anthropic-ai/sdk"
 
-import type {
-	ModelInfo,
-	ProviderSettings,
-	ReasoningEffortExtended,
-	SubagentAccessMode,
-	SubagentItemState,
-	SubagentWorkspaceMode,
-	ToolName,
+import {
+	getApiProtocol,
+	getModelId,
+	isRetiredProvider,
+	type ModelInfo,
+	type ProviderSettings,
+	type ReasoningEffortExtended,
+	type SubagentAccessMode,
+	type SubagentItemState,
+	type SubagentWorkspaceMode,
+	type ToolName,
 } from "@roo-code/types"
 import { resolveAdaptiveReasoningEffort } from "../../api/transform/auto-reasoning"
 import { worktreeService } from "@roo-code/core"
@@ -166,8 +169,14 @@ export interface SubagentTurnUsage {
 	totalCost?: number
 }
 
-function getTurnTotalTokens(usage: SubagentTurnUsage): number {
-	return usage.inputTokens + usage.outputTokens + usage.cacheWriteTokens + usage.cacheReadTokens
+function getTurnTotalTokens(usage: SubagentTurnUsage, apiProtocol: "anthropic" | "openai"): number {
+	// Anthropic reports uncached input separately from cache_creation/cache_read;
+	// OpenAI-compatible usage already includes cached tokens inside prompt_tokens.
+	const totalInputTokens =
+		apiProtocol === "anthropic"
+			? usage.inputTokens + usage.cacheWriteTokens + usage.cacheReadTokens
+			: Math.max(usage.inputTokens, usage.cacheWriteTokens + usage.cacheReadTokens)
+	return totalInputTokens + usage.outputTokens
 }
 
 interface SubagentSessionRecord {
@@ -1092,16 +1101,29 @@ async function consumeModelTurnOnce(
 			} else if (chunk.type === "text") {
 				assistantText += chunk.text
 			} else if (chunk.type === "usage") {
-				turnUsage.inputTokens += Number.isFinite(chunk.inputTokens) ? Math.max(0, chunk.inputTokens) : 0
-				turnUsage.outputTokens += Number.isFinite(chunk.outputTokens) ? Math.max(0, chunk.outputTokens) : 0
-				turnUsage.cacheWriteTokens +=
-					typeof chunk.cacheWriteTokens === "number" && Number.isFinite(chunk.cacheWriteTokens)
-						? Math.max(0, chunk.cacheWriteTokens)
-						: 0
-				turnUsage.cacheReadTokens +=
-					typeof chunk.cacheReadTokens === "number" && Number.isFinite(chunk.cacheReadTokens)
-						? Math.max(0, chunk.cacheReadTokens)
-						: 0
+				// Adopt the latest positive value per field: prevents cumulative streaming
+				// usage chunks from multiplying totals while preserving split start/delta
+				// fields (Anthropic message_start inputTokens + message_delta outputTokens).
+				if (Number.isFinite(chunk.inputTokens) && chunk.inputTokens > 0) {
+					turnUsage.inputTokens = chunk.inputTokens
+				}
+				if (Number.isFinite(chunk.outputTokens) && chunk.outputTokens > 0) {
+					turnUsage.outputTokens = chunk.outputTokens
+				}
+				if (
+					typeof chunk.cacheWriteTokens === "number" &&
+					Number.isFinite(chunk.cacheWriteTokens) &&
+					chunk.cacheWriteTokens > 0
+				) {
+					turnUsage.cacheWriteTokens = chunk.cacheWriteTokens
+				}
+				if (
+					typeof chunk.cacheReadTokens === "number" &&
+					Number.isFinite(chunk.cacheReadTokens) &&
+					chunk.cacheReadTokens > 0
+				) {
+					turnUsage.cacheReadTokens = chunk.cacheReadTokens
+				}
 				if (typeof chunk.totalCost === "number" && Number.isFinite(chunk.totalCost)) {
 					turnUsage.totalCost = chunk.totalCost
 				}
@@ -1259,7 +1281,12 @@ async function runSubagentLoop(params: {
 		await (api as ApiHandler & { ensureModelFetched?: (signal?: AbortSignal) => Promise<void> })
 			.ensureModelFetched?.(subagentAbort.signal)
 			.catch(() => {})
-		const modelInfo = api.getModel().info
+		const model = api.getModel()
+		const modelInfo = model.info
+		const apiProtocol = getApiProtocol(
+			apiConfig.apiProvider && !isRetiredProvider(apiConfig.apiProvider) ? apiConfig.apiProvider : undefined,
+			model.id || getModelId(apiConfig),
+		)
 		const tools = buildFilteredSubagentTools(
 			access,
 			effectiveMode,
@@ -1314,7 +1341,7 @@ async function runSubagentLoop(params: {
 				subagentAbort.signal,
 				turnReasoningEffort,
 			)
-			record.tokensUsed += getTurnTotalTokens(usage)
+			record.tokensUsed += getTurnTotalTokens(usage, apiProtocol)
 			if (assistantText.trim()) {
 				lastAssistantText = assistantText.trim()
 			}

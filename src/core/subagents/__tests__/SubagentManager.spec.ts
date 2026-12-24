@@ -692,7 +692,7 @@ describe("SubagentManager safety, isolation, and parallel runner", () => {
 		} as unknown as Task
 
 		try {
-			// Total tokens in turn 1 = 1200 + 2 + 200 + 150 = 1552 >= 1500 budget
+			// Total tokens in turn 1 = 1200 + 200 + 150 (delta replaces initial outputTokens=2) = 1550 >= 1500
 			const states = await runParallelSubagents({
 				briefs: [{ role: "BudgetTester", access: "read_only", prompt: "Inspect project" }],
 				parentTask,
@@ -704,6 +704,75 @@ describe("SubagentManager safety, isolation, and parallel runner", () => {
 			expect(states[0].turns).toBe(1)
 			expect(states[0].summary).toContain("Partial findings from turn 1.")
 			expect(states[0].summary).toContain("token budget")
+		} finally {
+			listSpy.mockRestore()
+			mockBuildApiHandler.mockReset()
+		}
+	})
+
+	it("avoids double-counting OpenAI cached tokens and cumulative usage chunks within one turn", async () => {
+		const listSpy = vi
+			.spyOn(listFilesTool as unknown as { handle: (...args: unknown[]) => Promise<void> }, "handle")
+			.mockImplementation(async (_task, _block, callbacks) => {
+				;(callbacks as ToolCallbacks).pushToolResult("ok")
+			})
+
+		let turn = 0
+		const createMessageMock = vi.fn().mockImplementation(async function* () {
+			turn++
+			if (turn === 1) {
+				yield {
+					type: "tool_call",
+					id: "list-cum-1",
+					name: "list_files",
+					arguments: JSON.stringify({ path: "." }),
+				}
+				// Cumulative intermediate chunk + final chunk where prompt_tokens (800) already includes cacheReadTokens (600)
+				yield { type: "usage", inputTokens: 800, outputTokens: 40, cacheReadTokens: 600 }
+				yield { type: "usage", inputTokens: 800, outputTokens: 100, cacheReadTokens: 600 }
+				return
+			}
+			// Turn 1 counted as 800 + 100 = 900 (< 1000 budget), so turn 2 still executes and completes cleanly
+			yield { type: "text", text: "Done on turn 2." }
+			yield { type: "usage", inputTokens: 850, outputTokens: 50, cacheReadTokens: 600 }
+		})
+
+		mockBuildApiHandler.mockReturnValue({
+			getModel: () => ({ id: "gpt-5", info: { contextWindow: 200_000, supportsImages: false } }),
+			createMessage: createMessageMock,
+		})
+
+		const fakeProvider = {
+			getState: vi.fn().mockResolvedValue({
+				apiConfiguration: { apiProvider: providerIdentifiers.openaiNative },
+			}),
+			getMcpHub: vi.fn().mockReturnValue(undefined),
+			context: undefined,
+		} as unknown as ClineProvider
+
+		const parentTask = {
+			taskId: "parent-openai-cache-budget",
+			cwd: process.cwd(),
+			abort: false,
+			abandoned: false,
+			providerRef: new WeakRef(fakeProvider),
+			apiConfiguration: { apiProvider: providerIdentifiers.openaiNative },
+			registerSubagentAbortController: vi.fn(),
+			unregisterSubagentAbortController: vi.fn(),
+			userInputContent: vi.fn(),
+		} as unknown as Task
+
+		try {
+			const states = await runParallelSubagents({
+				briefs: [{ role: "OpenAICacheTester", access: "read_only", prompt: "Inspect repo" }],
+				parentTask,
+				maxTurns: 4,
+				maxTokenBudget: 1000,
+			})
+			expect(createMessageMock).toHaveBeenCalledTimes(2)
+			expect(states[0].status).toBe("completed")
+			expect(states[0].turns).toBe(2)
+			expect(states[0].summary).toBe("Done on turn 2.")
 		} finally {
 			listSpy.mockRestore()
 			mockBuildApiHandler.mockReset()
