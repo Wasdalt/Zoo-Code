@@ -57,6 +57,11 @@ function computeContextPercent({
 	contextWindow: number
 	maxTokens?: number | null
 	useAvailableInputForContextPercent?: boolean
+	/**
+	 * Forces condensation or truncation even if estimated usage is below the configured threshold
+	 * (e.g. when the API returned a real context-window-exceeded error despite inflated metadata).
+	 */
+	forceReduce?: boolean
 }): number {
 	if (!useAvailableInputForContextPercent) {
 		return (100 * prevContextTokens) / contextWindow
@@ -192,6 +197,11 @@ export type WillManageContextOptions = {
 	 * (contextWindow - reserved output) instead of the full window. Others leave it undefined.
 	 */
 	useAvailableInputForContextPercent?: boolean
+	/**
+	 * Forces condensation or truncation even if estimated usage is below the configured threshold
+	 * (e.g. when the API returned a real context-window-exceeded error despite inflated metadata).
+	 */
+	forceReduce?: boolean
 }
 
 /**
@@ -287,6 +297,11 @@ export type ContextManagementOptions = {
 	 * (contextWindow - reserved output) instead of the full window. Others leave it undefined.
 	 */
 	useAvailableInputForContextPercent?: boolean
+	/**
+	 * Forces condensation or truncation even if estimated usage is below the configured threshold
+	 * (e.g. when the API returned a real context-window-exceeded error despite inflated metadata).
+	 */
+	forceReduce?: boolean
 }
 
 export type ContextManagementResult = SummarizeResponse & {
@@ -321,6 +336,7 @@ export async function manageContext({
 	cwd,
 	rooIgnoreController,
 	useAvailableInputForContextPercent,
+	forceReduce = false,
 }: ContextManagementOptions): Promise<ContextManagementResult> {
 	let error: string | undefined
 	let errorDetails: string | undefined
@@ -370,7 +386,7 @@ export async function manageContext({
 			maxTokens,
 			useAvailableInputForContextPercent,
 		})
-		if (contextPercent >= effectiveThreshold || prevContextTokens > allowedTokens) {
+		if (forceReduce || contextPercent >= effectiveThreshold || prevContextTokens > allowedTokens) {
 			// Attempt to intelligently condense the context
 			const result = await summarizeConversation({
 				messages,
@@ -396,7 +412,7 @@ export async function manageContext({
 	}
 
 	// Fall back to sliding window truncation if needed
-	if (prevContextTokens > allowedTokens) {
+	if (forceReduce || prevContextTokens > allowedTokens) {
 		const truncationResult = truncateConversation(messages, 0.5, taskId)
 
 		// Calculate new context tokens after truncation by counting the messages the

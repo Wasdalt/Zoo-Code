@@ -2270,5 +2270,40 @@ describe("Context Management", () => {
 
 			summarizeSpy.mockRestore()
 		})
+
+		it("forceReduce forces condensation and falls back to truncation even below threshold", async () => {
+			const summarizeSpy = vi.spyOn(condenseModule, "summarizeConversation").mockResolvedValue({
+				messages,
+				summary: "",
+				cost: 0,
+				error: "400 exceeds context length",
+			})
+
+			const messagesWithSmallContent = [
+				...messages.slice(0, -1),
+				{ ...messages[messages.length - 1], content: "" },
+			]
+
+			const result = await manageContext({
+				messages: messagesWithSmallContent,
+				totalTokens: 555000,
+				contextWindow: 1000000,
+				maxTokens: 64000,
+				apiHandler: mockApiHandler,
+				autoCondenseContext: true,
+				autoCondenseContextPercent: 75,
+				systemPrompt: "System prompt",
+				taskId,
+				profileThresholds: {},
+				currentProfileId: "default",
+				forceReduce: true,
+			})
+
+			expect(summarizeSpy).toHaveBeenCalledTimes(1)
+			expect(result.truncationId).toBeDefined()
+			expect(result.messagesRemoved).toBeGreaterThan(0)
+
+			summarizeSpy.mockRestore()
+		})
 	})
 })

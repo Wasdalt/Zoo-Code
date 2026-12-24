@@ -6263,6 +6263,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				cwd: this.cwd,
 				rooIgnoreController: this.rooIgnoreController,
 				useAvailableInputForContextPercent,
+				forceReduce: true,
 			})
 
 			if (this.abort || this.abandoned) return
