@@ -1904,7 +1904,10 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 
 	private async updateClineMessage(message: ClineMessage) {
 		const provider = this.providerRef.deref()
-		await provider?.postMessageToWebview({ type: "messageUpdated", clineMessage: message })
+		const currentTaskId = provider?.getCurrentTask?.()?.taskId
+		if (currentTaskId === undefined || currentTaskId === this.taskId) {
+			await provider?.postMessageToWebview({ type: "messageUpdated", clineMessage: message })
+		}
 		this.emit(RooCodeEventName.Message, { action: "updated", message })
 	}
 
@@ -1965,37 +1968,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	 * MCP initialization uses strict mode to detect metadata failures, retain the
 	 * in-memory selection, and let later normal saves retry persistence.
 	 */
-	private saveClineMessagesPromise: Promise<boolean> | null = null
-	private pendingCoalescedSave: Promise<boolean> | null = null
-
 	private async saveClineMessages(merge = true, requireMetadataPersistence = false): Promise<boolean> {
-		if (merge && !requireMetadataPersistence && this.saveClineMessagesPromise) {
-			if (!this.pendingCoalescedSave) {
-				const previous = this.saveClineMessagesPromise
-				this.pendingCoalescedSave = previous
-					.catch(() => false)
-					.then(() => {
-						this.pendingCoalescedSave = null
-						return this.saveClineMessages(true, false)
-					})
-			}
-			return this.pendingCoalescedSave
-		}
-
-		if (this.saveClineMessagesPromise) {
-			await this.saveClineMessagesPromise.catch(() => false)
-		}
-
-		const run = this.performSaveClineMessages(merge, requireMetadataPersistence).finally(() => {
-			if (this.saveClineMessagesPromise === run) {
-				this.saveClineMessagesPromise = null
-			}
-		})
-		this.saveClineMessagesPromise = run
-		return run
-	}
-
-	private async performSaveClineMessages(merge = true, requireMetadataPersistence = false): Promise<boolean> {
 		try {
 			await saveTaskMessages({
 				messages: snapshotHistory(this.clineMessages),
@@ -3630,7 +3603,11 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 
 	private async resumeTaskFromHistory() {
 		try {
-			const modifiedClineMessages = [...(await this.getSavedClineMessages())]
+			const [savedClineMessages, savedApiConversationHistory] = await Promise.all([
+				this.getSavedClineMessages(),
+				this.getSavedApiConversationHistory(),
+			])
+			const modifiedClineMessages = [...savedClineMessages]
 
 			if (this.abort || this.abandoned) {
 				return
@@ -3689,10 +3666,9 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				}
 			}
 
-			// Read API history before hydrating either side. If the task is aborted
-			// or abandoned after the UI read completes but before this point, the
-			// abort guard below will fire and neither history will be written.
-			const savedApiConversationHistory = await this.getSavedApiConversationHistory()
+			// API history was already read in parallel above. If the task was aborted
+			// or abandoned before this point, the abort guard above fired and neither
+			// history was hydrated or written.
 			if (this.abort || this.abandoned) {
 				return
 			}
@@ -3708,6 +3684,10 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			// This is important in case the user deletes messages without resuming
 			// the task first.
 			this.hydrateApiConversationHistory(savedApiConversationHistory)
+			const hydrationProvider = this.providerRef.deref()
+			if (hydrationProvider && hydrationProvider.getCurrentTask?.()?.taskId === this.taskId) {
+				void hydrationProvider.postStateToWebviewWithoutTaskHistory().catch(() => {})
+			}
 			await this.settleInterruptedCreateSubtaskBeforeReplay()
 			if (
 				this.pendingAction &&

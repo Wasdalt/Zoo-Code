@@ -406,6 +406,8 @@ describe("Single-open-task invariant", () => {
 		registry.push(task2)
 
 		const createTaskWithHistoryItem = vi.fn()
+		const postStateToWebviewWithoutTaskHistory = vi.fn().mockResolvedValue(undefined)
+		const postStateToWebview = vi.fn().mockResolvedValue(undefined)
 		const provider = {
 			taskRegistry: registry,
 			taskHistoryStore: { get: vi.fn(() => undefined) },
@@ -413,11 +415,18 @@ describe("Single-open-task invariant", () => {
 			unreadSessionTaskIds: new Set(["t1"]),
 			isDraftSessionTabOpen: false,
 			taskEventListeners: new WeakMap(),
+			_postStateToWebviewThrottled: { cancel: vi.fn() },
 			getCurrentTask: () => registry.current,
 			updateActiveTaskContext: vi.fn(),
 			diagnosticsRecorder: { record: vi.fn() },
 			postMessageToWebview: vi.fn().mockResolvedValue(undefined),
-			postStateToWebview: vi.fn().mockResolvedValue(undefined),
+			postStateToWebviewWithoutTaskHistory,
+			postStateToWebview,
+			get postTabSwitchStateToWebview() {
+				return (
+					ClineProvider.prototype as unknown as { postTabSwitchStateToWebview: () => Promise<void> }
+				).postTabSwitchStateToWebview.bind(this)
+			},
 			createTaskWithHistoryItem,
 			get showTaskWithId() {
 				return ClineProvider.prototype.showTaskWithId.bind(this)
@@ -441,14 +450,20 @@ describe("Single-open-task invariant", () => {
 		expect(registry.current).toBe(task1)
 		expect(task2.emit).toHaveBeenCalledWith("taskUnfocused")
 		expect(task1.emit).toHaveBeenCalledWith("taskFocused")
+		expect(postStateToWebviewWithoutTaskHistory).toHaveBeenCalledTimes(1)
+		expect(postStateToWebview).not.toHaveBeenCalled()
 
 		await provider.openNewSessionTab()
 		expect(registry.current).toBeUndefined()
 		expect(registry.taskIds).toEqual(["t1", "t2"])
+		expect(postStateToWebviewWithoutTaskHistory).toHaveBeenCalledTimes(2)
+		expect(postStateToWebview).not.toHaveBeenCalled()
 
 		await provider.closeSessionTab("t2")
 		expect(registry.taskIds).toEqual(["t1"])
 		expect(task2.abortTask).toHaveBeenCalledWith(true)
+		expect(postStateToWebviewWithoutTaskHistory).toHaveBeenCalledTimes(3)
+		expect(postStateToWebview).not.toHaveBeenCalled()
 	})
 
 	it("IPC StartNewTask path closes current before new task", async () => {

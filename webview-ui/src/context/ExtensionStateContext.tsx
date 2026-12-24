@@ -232,11 +232,16 @@ export const mergeExtensionState = (prevState: ExtensionState, newState: Partial
 	// concurrent state pushes. If a stale push arrives after a newer one, its clineMessages
 	// would overwrite the newer messages. The sequence number prevents this by only applying
 	// clineMessages when the incoming seq is strictly greater than the last applied seq.
-	const keepTaskIdentity =
-		messagesAreStale(newState, prevState.clineMessagesSeq) || newState.clineMessages === undefined
-	if (messagesAreStale(newState, prevState.clineMessagesSeq)) {
+	const isStale = messagesAreStale(newState, prevState.clineMessagesSeq)
+	const keepTaskIdentity = isStale || newState.clineMessages === undefined
+	if (isStale) {
 		rest.clineMessages = prevState.clineMessages
 		rest.clineMessagesSeq = prevState.clineMessagesSeq
+		rest.sessionTabs = prevState.sessionTabs
+		rest.currentTaskTodos = prevState.currentTaskTodos
+		rest.messageQueue = prevState.messageQueue
+		rest.mode = prevState.mode
+		rest.currentApiConfigName = prevState.currentApiConfigName
 	}
 	if (keepTaskIdentity) {
 		// Pushes without fresh messages cannot establish task identity. Keep the task item with

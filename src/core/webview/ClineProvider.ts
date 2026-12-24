@@ -908,6 +908,22 @@ export class ClineProvider
 		}
 	}
 
+	private async postTabSwitchStateToWebview(taskId?: string): Promise<void> {
+		this._postStateToWebviewThrottled?.cancel?.()
+		const statePush =
+			typeof this.postStateToWebviewWithoutTaskHistory === "function"
+				? this.postStateToWebviewWithoutTaskHistory()
+				: this.postStateToWebview()
+		const pendingChangesPush =
+			typeof this.postMessageToWebview === "function"
+				? this.postMessageToWebview({
+						type: "pendingChanges",
+						pendingChanges: taskId ? PendingChangesManager.getInstance().getSummaries(taskId) : [],
+					})
+				: Promise.resolve()
+		await Promise.all([statePush, pendingChangesPush])
+	}
+
 	public async openNewSessionTab(): Promise<void> {
 		const current = this.getCurrentTask()
 		if (current) {
@@ -916,7 +932,7 @@ export class ClineProvider
 		this.taskRegistry.clearCurrent()
 		this.isDraftSessionTabOpen = true
 		this.updateActiveTaskContext()
-		await this.postStateToWebview()
+		await this.postTabSwitchStateToWebview(undefined)
 	}
 
 	public async switchSessionTab(taskId: string): Promise<void> {
@@ -932,6 +948,9 @@ export class ClineProvider
 		}
 
 		const previous = this.getCurrentTask()
+		if (previous?.taskId === taskId && !this.isDraftSessionTabOpen) {
+			return
+		}
 		if (previous && previous.taskId !== taskId) {
 			previous.emit(RooCodeEventName.TaskUnfocused)
 		}
@@ -941,7 +960,7 @@ export class ClineProvider
 		this.unreadSessionTaskIds.delete(taskId)
 		target.emit(RooCodeEventName.TaskFocused)
 		this.updateActiveTaskContext()
-		await this.postStateToWebview()
+		await this.postTabSwitchStateToWebview(taskId)
 	}
 
 	public async closeSessionTab(taskId: string): Promise<void> {
@@ -957,7 +976,7 @@ export class ClineProvider
 				}
 			}
 			this.updateActiveTaskContext()
-			await this.postStateToWebview()
+			await this.postTabSwitchStateToWebview(this.getCurrentTask()?.taskId)
 			return
 		}
 
@@ -991,7 +1010,7 @@ export class ClineProvider
 		}
 
 		this.updateActiveTaskContext()
-		await this.postStateToWebview()
+		await this.postTabSwitchStateToWebview(this.getCurrentTask()?.taskId)
 	}
 
 	async performPreparationTasks(cline: Task) {
@@ -2891,7 +2910,11 @@ export class ClineProvider
 		}
 
 		if (!skipCurrentTaskRebuild) {
-			await this.postStateToWebview()
+			if (options?.expectedCurrentTaskId) {
+				await this.postStateToWebviewWithoutTaskHistory()
+			} else {
+				await this.postStateToWebview()
+			}
 		}
 
 		if (providerSettings.apiProvider && !skipCurrentTaskRebuild) {
@@ -3155,13 +3178,18 @@ export class ClineProvider
 				if (id !== this.getCurrentTask()?.taskId) {
 					await this.switchSessionTab(id)
 				}
+				await this.postMessageToWebview({ type: "action", action: "chatButtonClicked" })
 			} else if (id !== this.getCurrentTask()?.taskId) {
-				// Non-current task.
-				const { historyItem } = await this.getTaskWithId(id)
+				// Read metadata directly from the in-memory store when available to avoid
+				// reading and parsing the full multi-MB api_conversation_history.json twice.
+				const historyItem =
+					(typeof this.getTaskHistoryItem === "function" ? this.getTaskHistoryItem(id) : undefined) ??
+					(await this.getTaskWithId(id)).historyItem
+				await this.postMessageToWebview({ type: "action", action: "chatButtonClicked" })
 				await this.createTaskWithHistoryItem(historyItem)
+			} else {
+				await this.postMessageToWebview({ type: "action", action: "chatButtonClicked" })
 			}
-
-			await this.postMessageToWebview({ type: "action", action: "chatButtonClicked" })
 			this.diagnosticsRecorder.record({
 				boundary: "task-navigation",
 				phase: "success",
