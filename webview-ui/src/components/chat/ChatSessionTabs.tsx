@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef } from "react"
-import { Check, Circle, Loader2, MessageSquarePlus, Plus, X } from "lucide-react"
+import { Check, Circle, List, Loader2, X } from "lucide-react"
 import type { SessionTabInfo, SessionTabStatus } from "@roo-code/types"
 
 import { cn } from "@src/lib/utils"
@@ -51,13 +51,6 @@ const StatusIndicator = ({ status }: { status: SessionTabStatus }) => {
 					className="size-3 shrink-0 text-vscode-charts-green"
 				/>
 			)
-		case "draft":
-			return (
-				<MessageSquarePlus
-					data-testid="session-tab-status-draft"
-					className="size-3 shrink-0 text-vscode-descriptionForeground"
-				/>
-			)
 		default:
 			return (
 				<Circle
@@ -72,18 +65,16 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 	const { t } = useAppTranslation()
 	const activeTabRef = useRef<HTMLButtonElement | null>(null)
 
-	const activeTabId = tabs.find((tab) => tab.isActive)?.taskId
+	const sessionTabs = (tabs ?? []).filter((tab) => tab.status !== "draft")
+	const activeTaskTab = sessionTabs.find((tab) => tab.isActive)
+	const isNewSessionActive = !activeTaskTab
 
 	useEffect(() => {
 		const el = activeTabRef.current
 		if (el && typeof el.scrollIntoView === "function") {
 			el.scrollIntoView({ block: "nearest", inline: "nearest" })
 		}
-	}, [activeTabId, tabs.length])
-
-	if (!tabs || tabs.length === 0) {
-		return null
-	}
+	}, [activeTaskTab?.taskId, isNewSessionActive, sessionTabs.length])
 
 	const handleSwitchTab = (taskId: string) => {
 		vscode.postMessage({ type: "switchSessionTab", taskId })
@@ -98,21 +89,40 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 		vscode.postMessage({ type: "newSessionTab" })
 	}
 
+	const handleOpenHistory = () => {
+		window.postMessage({ type: "action", action: "historyButtonClicked" }, "*")
+	}
+
 	return (
 		<div
 			role="tablist"
 			aria-label={t("chat:sessionTabs.ariaLabel")}
 			data-testid="chat-session-tabs"
 			className={cn(
-				"flex items-center gap-1 px-2 py-1 border-b border-vscode-panel-border/70 bg-vscode-sideBar-background/80 overflow-x-auto shrink-0 select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+				"flex items-center border-b border-vscode-panel-border/70 bg-vscode-sideBar-background/80 shrink-0 select-none h-8",
 				className,
 			)}>
-			<div className="flex items-center gap-1 min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-				{tabs.map((tab) => {
-					const displayTitle =
-						tab.status === "draft"
-							? t("chat:sessionTabs.newTabTitle")
-							: tab.title?.trim() || t("chat:sessionTabs.untitled")
+			<div className="flex items-stretch min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden h-full">
+				<StandardTooltip content={t("chat:sessionTabs.newTabTooltip")}>
+					<button
+						ref={isNewSessionActive ? activeTabRef : undefined}
+						type="button"
+						role="tab"
+						aria-selected={isNewSessionActive}
+						data-testid="session-tab-new"
+						onClick={handleNewTab}
+						className={cn(
+							"flex items-center gap-1.5 px-3 h-full shrink-0 text-[12px] border-r border-vscode-panel-border/50 transition-colors cursor-pointer focus:outline-none",
+							isNewSessionActive
+								? "bg-vscode-editor-background text-vscode-foreground font-medium border-b-2 border-b-vscode-focusBorder"
+								: "bg-transparent text-vscode-tab-inactiveForeground hover:bg-vscode-list-hoverBackground/60 hover:text-vscode-foreground",
+						)}>
+						<span className="truncate">{t("chat:sessionTabs.newTabTitle")}</span>
+					</button>
+				</StandardTooltip>
+
+				{sessionTabs.map((tab) => {
+					const displayTitle = tab.title?.trim() || t("chat:sessionTabs.untitled")
 					const statusText = t(getStatusLabelKey(tab.status))
 					const tooltipText = `${displayTitle} · ${statusText}`
 
@@ -121,10 +131,10 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 							<div
 								role="presentation"
 								className={cn(
-									"group relative flex items-center max-w-[172px] min-w-[72px] shrink-0 rounded-md border transition-colors",
+									"group relative flex items-center max-w-[190px] min-w-[84px] h-full shrink-0 border-r border-vscode-panel-border/50 transition-colors",
 									tab.isActive
-										? "bg-vscode-tab-activeBackground text-vscode-tab-activeForeground border-vscode-panel-border shadow-xs"
-										: "bg-transparent text-vscode-tab-inactiveForeground border-transparent hover:bg-vscode-list-hoverBackground/70 hover:text-vscode-foreground",
+										? "bg-vscode-editor-background text-vscode-foreground border-b-2 border-b-vscode-focusBorder"
+										: "bg-transparent text-vscode-tab-inactiveForeground hover:bg-vscode-list-hoverBackground/60 hover:text-vscode-foreground",
 								)}>
 								<button
 									ref={tab.isActive ? activeTabRef : undefined}
@@ -139,9 +149,11 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 											handleCloseTab(tab.taskId)
 										}
 									}}
-									className="flex items-center gap-1.5 min-w-0 flex-1 pl-2 pr-5 py-1 text-[11.5px] leading-tight text-left cursor-pointer focus:outline-none">
-									<StatusIndicator status={tab.status} />
-									<span className="truncate font-medium">{displayTitle}</span>
+									className="flex items-center gap-1.5 min-w-0 flex-1 h-full pl-2.5 pr-6 text-[12px] leading-tight text-left cursor-pointer focus:outline-none">
+									{tab.status !== "idle" && <StatusIndicator status={tab.status} />}
+									<span className={cn("truncate", tab.isActive && "font-medium")}>
+										{displayTitle}
+									</span>
 									{tab.hasUnread && !tab.isActive && (
 										<span
 											data-testid={`session-tab-unread-${tab.taskId}`}
@@ -159,7 +171,7 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 										handleCloseTab(tab.taskId)
 									}}
 									className={cn(
-										"absolute right-1 top-1/2 -translate-y-1/2 p-0.5 rounded-sm text-vscode-descriptionForeground hover:text-vscode-foreground hover:bg-vscode-toolbar-hoverBackground transition-opacity cursor-pointer",
+										"absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded-sm text-vscode-descriptionForeground hover:text-vscode-foreground hover:bg-vscode-toolbar-hoverBackground transition-opacity cursor-pointer",
 										tab.isActive
 											? "opacity-75 hover:opacity-100"
 											: "opacity-0 group-hover:opacity-100 focus:opacity-100",
@@ -172,14 +184,14 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 				})}
 			</div>
 
-			<StandardTooltip content={t("chat:sessionTabs.newTabTooltip")}>
+			<StandardTooltip content={t("chat:sessionTabs.historyTooltip")}>
 				<button
 					type="button"
-					aria-label={t("chat:sessionTabs.newTabTooltip")}
-					data-testid="session-tab-new"
-					onClick={handleNewTab}
-					className="flex items-center justify-center size-6 shrink-0 rounded-md text-vscode-descriptionForeground hover:text-vscode-foreground hover:bg-vscode-toolbar-hoverBackground transition-colors cursor-pointer">
-					<Plus className="size-3.5" />
+					aria-label={t("chat:sessionTabs.historyTooltip")}
+					data-testid="session-tab-history"
+					onClick={handleOpenHistory}
+					className="flex items-center justify-center w-8 h-full shrink-0 border-l border-vscode-panel-border/50 text-vscode-descriptionForeground hover:text-vscode-foreground hover:bg-vscode-toolbar-hoverBackground transition-colors cursor-pointer">
+					<List className="size-3.5" />
 				</button>
 			</StandardTooltip>
 		</div>

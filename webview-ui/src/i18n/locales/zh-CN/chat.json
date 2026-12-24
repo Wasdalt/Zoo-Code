@@ -792,8 +792,9 @@
 	"removeAttachment": "移除附件",
 	"sessionTabs": {
 		"ariaLabel": "Chat sessions",
-		"newTabTitle": "New chat",
-		"newTabTooltip": "Open a new session tab",
+		"newTabTitle": "New session",
+		"newTabTooltip": "Open a new session",
+		"historyTooltip": "History",
 		"untitled": "New task",
 		"closeTab": "Close {{title}}",
 		"unread": "Updated in background",

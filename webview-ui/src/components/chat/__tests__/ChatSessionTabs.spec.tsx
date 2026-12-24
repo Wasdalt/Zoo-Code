@@ -18,8 +18,9 @@ vi.mock("@src/i18n/TranslationContext", () => ({
 			}
 			const map: Record<string, string> = {
 				"chat:sessionTabs.ariaLabel": "Chat sessions",
-				"chat:sessionTabs.newTabTitle": "New chat",
-				"chat:sessionTabs.newTabTooltip": "Open a new session tab",
+				"chat:sessionTabs.newTabTitle": "New session",
+				"chat:sessionTabs.newTabTooltip": "Open a new session",
+				"chat:sessionTabs.historyTooltip": "History",
 				"chat:sessionTabs.untitled": "New task",
 				"chat:sessionTabs.unread": "Updated in background",
 				"chat:sessionTabs.statusRunning": "Running",
@@ -38,9 +39,13 @@ describe("ChatSessionTabs", () => {
 		vi.clearAllMocks()
 	})
 
-	it("renders nothing when tabs list is empty", () => {
-		const { container } = render(<ChatSessionTabs tabs={[]} />)
-		expect(container).toBeEmptyDOMElement()
+	it("always renders New session tab active when no session tasks are open", () => {
+		render(<ChatSessionTabs tabs={[]} />)
+		expect(screen.getByTestId("chat-session-tabs")).toBeInTheDocument()
+		const newTab = screen.getByTestId("session-tab-new")
+		expect(newTab).toHaveAttribute("aria-selected", "true")
+		expect(screen.getByText("New session")).toBeInTheDocument()
+		expect(screen.getByTestId("session-tab-history")).toBeInTheDocument()
 	})
 
 	it("renders tabs, status indicators, and unread indicator for background tabs", () => {
@@ -48,27 +53,25 @@ describe("ChatSessionTabs", () => {
 			{ taskId: "t1", title: "Fix login", status: "running", isActive: true, hasUnread: true },
 			{ taskId: "t2", title: "Refactor API", status: "waiting", isActive: false, hasUnread: true },
 			{ taskId: "t3", title: "", status: "completed", isActive: false },
-			{ taskId: "__draft__", title: "", status: "draft", isActive: false },
+			{ taskId: "__draft__", title: "", status: "draft", isActive: true },
 		]
 
 		render(<ChatSessionTabs tabs={tabs} />)
 
-		expect(screen.getByTestId("chat-session-tabs")).toBeInTheDocument()
+		expect(screen.getByTestId("session-tab-new")).toHaveAttribute("aria-selected", "false")
 		expect(screen.getByTestId("session-tab-status-running")).toBeInTheDocument()
 		expect(screen.getByTestId("session-tab-status-waiting")).toBeInTheDocument()
 		expect(screen.getByTestId("session-tab-status-completed")).toBeInTheDocument()
-		expect(screen.getByTestId("session-tab-status-draft")).toBeInTheDocument()
 		expect(screen.getByText("Fix login")).toBeInTheDocument()
 		expect(screen.getByText("Refactor API")).toBeInTheDocument()
 		expect(screen.getByText("New task")).toBeInTheDocument()
-		expect(screen.getByText("New chat")).toBeInTheDocument()
-		// Active tab should not show unread dot; inactive unread tab should
 		expect(screen.queryByTestId("session-tab-unread-t1")).not.toBeInTheDocument()
 		expect(screen.getByTestId("session-tab-unread-t2")).toBeInTheDocument()
 	})
 
-	it("posts switchSessionTab, closeSessionTab, and newSessionTab messages", () => {
+	it("posts switchSessionTab, closeSessionTab, newSessionTab, and historyButtonClicked messages", () => {
 		const mockPostMessage = vi.mocked(vscode.postMessage)
+		const winPostSpy = vi.spyOn(window, "postMessage")
 		const onNewTab = vi.fn()
 		const tabs: SessionTabInfo[] = [
 			{ taskId: "t1", title: "Session 1", status: "running", isActive: true },
@@ -90,5 +93,9 @@ describe("ChatSessionTabs", () => {
 		fireEvent.click(screen.getByTestId("session-tab-new"))
 		expect(onNewTab).toHaveBeenCalledTimes(1)
 		expect(mockPostMessage).toHaveBeenCalledWith({ type: "newSessionTab" })
+
+		fireEvent.click(screen.getByTestId("session-tab-history"))
+		expect(winPostSpy).toHaveBeenCalledWith({ type: "action", action: "historyButtonClicked" }, "*")
+		winPostSpy.mockRestore()
 	})
 })

@@ -28,8 +28,9 @@
 	},
 	"sessionTabs": {
 		"ariaLabel": "Сессии чата",
-		"newTabTitle": "Новый чат",
-		"newTabTooltip": "Открыть новую вкладку сессии",
+		"newTabTitle": "Новая сессия",
+		"newTabTooltip": "Открыть новую сессию",
+		"historyTooltip": "История",
 		"untitled": "Новая задача",
 		"closeTab": "Закрыть {{title}}",
 		"unread": "Обновлено в фоне",
