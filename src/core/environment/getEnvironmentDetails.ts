@@ -65,23 +65,23 @@ export async function getEnvironmentDetails(cline: Task, includeFileDetails: boo
 	}
 
 	// Get task-specific and background terminals.
-	const busyTerminals = [
-		...TerminalRegistry.getTerminals(true, cline.taskId),
-		...TerminalRegistry.getBackgroundTerminals(true),
-	]
+	const taskBusyTerminals = TerminalRegistry.getTerminals(true, cline.taskId)
+	const backgroundBusyTerminals = TerminalRegistry.getBackgroundTerminals(true)
+	const busyTerminals = [...taskBusyTerminals, ...backgroundBusyTerminals]
 
 	const inactiveTerminals = [
 		...TerminalRegistry.getTerminals(false, cline.taskId),
 		...TerminalRegistry.getBackgroundTerminals(false),
 	]
 
-	if (busyTerminals.length > 0) {
+	// Only wait on active task terminals, never long-lived background servers/watchers.
+	if (taskBusyTerminals.length > 0) {
 		if (cline.didEditFile) {
 			await delay(300) // Delay after saving file to let terminals catch up.
 		}
 
 		// Wait for terminals to cool down.
-		await pWaitFor(() => busyTerminals.every((t) => !TerminalRegistry.isProcessHot(t.id)), {
+		await pWaitFor(() => taskBusyTerminals.every((t) => !TerminalRegistry.isProcessHot(t.id)), {
 			interval: 100,
 			timeout: 2_000,
 		}).catch(() => {})

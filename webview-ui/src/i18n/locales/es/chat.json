@@ -802,5 +802,18 @@
 		"openSource": "Source (.md)"
 	},
 	"forkConversation": "Bifurcar conversación",
-	"removeAttachment": "Eliminar archivo adjunto"
+	"removeAttachment": "Eliminar archivo adjunto",
+	"sessionTabs": {
+		"ariaLabel": "Chat sessions",
+		"newTabTitle": "New chat",
+		"newTabTooltip": "Open a new session tab",
+		"untitled": "New task",
+		"closeTab": "Close {{title}}",
+		"unread": "Updated in background",
+		"statusRunning": "Running",
+		"statusWaiting": "Waiting for input",
+		"statusCompleted": "Completed",
+		"statusDraft": "Draft",
+		"statusIdle": "Idle"
+	}
 }

@@ -26,6 +26,19 @@
 		"promptLabel": "Промпт",
 		"fork": "Создать форк чата"
 	},
+	"sessionTabs": {
+		"ariaLabel": "Сессии чата",
+		"newTabTitle": "Новый чат",
+		"newTabTooltip": "Открыть новую вкладку сессии",
+		"untitled": "Новая задача",
+		"closeTab": "Закрыть {{title}}",
+		"unread": "Обновлено в фоне",
+		"statusRunning": "Выполняется",
+		"statusWaiting": "Ждёт ответа",
+		"statusCompleted": "Завершена",
+		"statusDraft": "Черновик",
+		"statusIdle": "Ожидание"
+	},
 	"unpin": "Открепить",
 	"pin": "Закрепить",
 	"fileChangesInConversation": {

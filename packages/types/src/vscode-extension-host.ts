@@ -222,6 +222,7 @@ export interface ExtensionMessage {
 		path?: string
 	}>
 	clineMessage?: ClineMessage
+	taskId?: string
 	routerModels?: RouterModels
 	openAiModels?: string[]
 	bedrockModels?: BedrockCatalogEntry[]
@@ -570,6 +571,20 @@ export type ExtensionState = Pick<
 	 * (captured during async getStateToPostToWebview) from overwriting newer messages.
 	 */
 	clineMessagesSeq?: number
+	/** Open live/background session tabs shown in the top chat switcher. */
+	sessionTabs?: SessionTabInfo[]
+}
+
+export type SessionTabStatus = "running" | "waiting" | "completed" | "idle" | "draft"
+
+export interface SessionTabInfo {
+	taskId: string
+	title: string
+	status: SessionTabStatus
+	isActive: boolean
+	isDraft?: boolean
+	hasUnread?: boolean
+	parentTaskId?: string
 }
 
 export interface Command {
@@ -850,6 +865,9 @@ export interface WebviewMessage {
 		| "requestPendingChanges"
 		| "revertToMessage"
 		| "subagentWorktreeAction"
+		| "switchSessionTab"
+		| "closeSessionTab"
+		| "newSessionTab"
 	text?: string
 	taskId?: string
 	editedMessageContent?: string

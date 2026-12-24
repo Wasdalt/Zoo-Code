@@ -1965,7 +1965,37 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	 * MCP initialization uses strict mode to detect metadata failures, retain the
 	 * in-memory selection, and let later normal saves retry persistence.
 	 */
+	private saveClineMessagesPromise: Promise<boolean> | null = null
+	private pendingCoalescedSave: Promise<boolean> | null = null
+
 	private async saveClineMessages(merge = true, requireMetadataPersistence = false): Promise<boolean> {
+		if (merge && !requireMetadataPersistence && this.saveClineMessagesPromise) {
+			if (!this.pendingCoalescedSave) {
+				const previous = this.saveClineMessagesPromise
+				this.pendingCoalescedSave = previous
+					.catch(() => false)
+					.then(() => {
+						this.pendingCoalescedSave = null
+						return this.saveClineMessages(true, false)
+					})
+			}
+			return this.pendingCoalescedSave
+		}
+
+		if (this.saveClineMessagesPromise) {
+			await this.saveClineMessagesPromise.catch(() => false)
+		}
+
+		const run = this.performSaveClineMessages(merge, requireMetadataPersistence).finally(() => {
+			if (this.saveClineMessagesPromise === run) {
+				this.saveClineMessagesPromise = null
+			}
+		})
+		this.saveClineMessagesPromise = run
+		return run
+	}
+
+	private async performSaveClineMessages(merge = true, requireMetadataPersistence = false): Promise<boolean> {
 		try {
 			await saveTaskMessages({
 				messages: snapshotHistory(this.clineMessages),
@@ -2329,10 +2359,13 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 						if (message) {
 							this.interactiveAsk = message
 							this.emit(RooCodeEventName.TaskInteractive, this.taskId)
-							/* v8 ignore next 3 -- fires inside 2s timer after ask() resolves; not reachable in unit tests */
-							void provider?.postMessageToWebview({ type: "interactionRequired" }).catch((error) => {
-								console.error("[Task#ask] postMessageToWebview interactionRequired failed:", error)
-							})
+							/* v8 ignore next 7 -- fires inside 2s timer after ask() resolves; not reachable in unit tests */
+							const currentTaskId = provider?.getCurrentTask()?.taskId
+							if (currentTaskId === undefined || currentTaskId === this.taskId) {
+								void provider?.postMessageToWebview({ type: "interactionRequired" }).catch((error) => {
+									console.error("[Task#ask] postMessageToWebview interactionRequired failed:", error)
+								})
+							}
 						}
 					}, statusMutationTimeout),
 				)
@@ -4549,12 +4582,14 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				}),
 			)
 
-			// Mention expansion can take time. The request row already shows.
-			if (currentItem.pendingContent) {
-				currentUserContent.push(...(await currentItem.pendingContent))
+			// Mention expansion and environment snapshot are independent; run them in parallel.
+			const [pendingBlocks, environmentDetails] = await Promise.all([
+				currentItem.pendingContent ?? Promise.resolve(undefined),
+				getEnvironmentDetails(this, currentIncludeFileDetails),
+			])
+			if (pendingBlocks) {
+				currentUserContent.push(...pendingBlocks)
 			}
-
-			const environmentDetails = await getEnvironmentDetails(this, currentIncludeFileDetails)
 
 			// Remove any existing environment_details blocks before adding fresh ones.
 			// This prevents duplicate environment details when resuming tasks,

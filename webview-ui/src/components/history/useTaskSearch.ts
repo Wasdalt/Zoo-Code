@@ -50,16 +50,21 @@ export const useTaskSearch = (options: UseTaskSearchOptions = {}) => {
 		return tasks
 	}, [taskHistory, showAllWorkspaces, cwd])
 
+	const trimmedQuery = searchQuery.trim()
+
 	const fzf = useMemo(() => {
+		if (!trimmedQuery) {
+			return null
+		}
 		return new Fzf(presentableTasks, {
 			selector: (item) => `${getTaskDisplayTitle(item)} ${item.task}`,
 		})
-	}, [presentableTasks])
+	}, [presentableTasks, trimmedQuery])
 
 	const tasks = useMemo(() => {
 		let results = presentableTasks
 
-		if (searchQuery) {
+		if (trimmedQuery && fzf) {
 			const searchResults = fzf.find(searchQuery)
 			results = searchResults.map((result) => {
 				const positions = Array.from(result.positions)
@@ -96,7 +101,7 @@ export const useTaskSearch = (options: UseTaskSearchOptions = {}) => {
 					return (b.ts || 0) - (a.ts || 0)
 			}
 		})
-	}, [presentableTasks, searchQuery, fzf, sortOption])
+	}, [presentableTasks, searchQuery, trimmedQuery, fzf, sortOption])
 
 	return {
 		tasks,

@@ -492,4 +492,24 @@ describe("getEnvironmentDetails", () => {
 			expect.objectContaining({ cwd: mockCwd }),
 		)
 	})
+
+	it("reads background terminal output without waiting 300ms+pWaitFor when no task terminal is busy", async () => {
+		const mockBgTerminal = {
+			id: "bg-1",
+			getLastCommand: vi.fn().mockReturnValue("pnpm dev"),
+			getProcessesWithOutput: vi.fn().mockReturnValue([]),
+			getCurrentWorkingDirectory: vi.fn().mockReturnValue("/test/path"),
+		} as MockTerminal
+
+		;(TerminalRegistry.getTerminals as Mock).mockReturnValue([])
+		;(TerminalRegistry.getBackgroundTerminals as Mock).mockReturnValue([mockBgTerminal])
+		;(TerminalRegistry.getUnretrievedOutput as Mock).mockReturnValue("ready in 200ms")
+
+		mockCline.didEditFile = true
+		const result = await getEnvironmentDetails(mockCline as Task)
+
+		expect(vi.mocked(delay)).not.toHaveBeenCalled()
+		expect(vi.mocked(pWaitFor)).not.toHaveBeenCalled()
+		expect(result).toContain("ready in 200ms")
+	})
 })

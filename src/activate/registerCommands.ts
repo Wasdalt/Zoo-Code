@@ -96,7 +96,11 @@ const getCommandsMap = ({
 
 		TelemetryService.instance.captureTitleButtonClicked("plus")
 
-		await visibleProvider.evictCurrentTask()
+		if (typeof visibleProvider.openNewSessionTab === "function") {
+			await visibleProvider.openNewSessionTab()
+		} else {
+			await visibleProvider.evictCurrentTask()
+		}
 		await visibleProvider.refreshWorkspace()
 		await visibleProvider.postMessageToWebview({ type: "action", action: "chatButtonClicked" })
 		// Send focusInput action immediately after chatButtonClicked

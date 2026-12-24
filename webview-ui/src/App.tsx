@@ -247,6 +247,17 @@ const App = () => {
 		console.debug("App initialized with source map support")
 	}, [])
 
+	// Preload HistoryView chunk while idle so opening History feels instantaneous.
+	useEffect(() => {
+		if (!didHydrateState) {
+			return
+		}
+		const timer = window.setTimeout(() => {
+			void import("./components/history/HistoryView")
+		}, 150)
+		return () => window.clearTimeout(timer)
+	}, [didHydrateState])
+
 	// Focus the WebView when non-interactive content is clicked (only in editor/tab mode)
 	useAddNonInteractiveClickListener(
 		useCallback(() => {

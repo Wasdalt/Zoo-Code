@@ -54,6 +54,13 @@ export class TaskRegistry {
 		this._currentTaskId = taskId
 	}
 
+	/**
+	 * Clear the active UI focus without removing or aborting tasks running in background.
+	 */
+	clearCurrent(): void {
+		this._currentTaskId = undefined
+	}
+
 	getById(id: string): Task | undefined {
 		return this.tasks.get(id)
 	}

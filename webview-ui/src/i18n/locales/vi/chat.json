@@ -789,5 +789,18 @@
 		"openSource": "Source (.md)"
 	},
 	"forkConversation": "Tạo nhánh trò chuyện (Fork)",
-	"removeAttachment": "Xóa tệp đính kèm"
+	"removeAttachment": "Xóa tệp đính kèm",
+	"sessionTabs": {
+		"ariaLabel": "Chat sessions",
+		"newTabTitle": "New chat",
+		"newTabTooltip": "Open a new session tab",
+		"untitled": "New task",
+		"closeTab": "Close {{title}}",
+		"unread": "Updated in background",
+		"statusRunning": "Running",
+		"statusWaiting": "Waiting for input",
+		"statusCompleted": "Completed",
+		"statusDraft": "Draft",
+		"statusIdle": "Idle"
+	}
 }

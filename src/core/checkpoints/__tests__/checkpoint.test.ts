@@ -52,6 +52,7 @@ describe("Checkpoint functionality", () => {
 	let mockCheckpointService: any
 
 	beforeEach(async () => {
+		resetCheckpointWarningState()
 		const pathModule = await import("../../../utils/path")
 		const gitModule = await import("../../../utils/git")
 		const i18nModule = await import("../../../i18n")
@@ -683,12 +684,20 @@ describe("Checkpoint functionality", () => {
 				checkpointWarning: { type: "INIT_TIMEOUT", timeout: 10 },
 			})
 
-			// A second task hitting TimeoutError in the same session should not spam again.
+			// A second task for the same workspace skips waiting immediately once timed out.
 			vi.clearAllMocks()
 			mockTask.enableCheckpoints = true
 			mockTask.checkpointServiceInitializing = true
 			await getCheckpointService(mockTask)
 			expect(mockProvider.postMessageToWebview).not.toHaveBeenCalled()
+			expect(mockTask.enableCheckpoints).toBe(false)
+			expect(pWaitForModule.default).not.toHaveBeenCalled()
+
+			// Increasing checkpointTimeout allows retrying initialization.
+			mockTask.enableCheckpoints = true
+			mockTask.checkpointTimeout = 30
+			await getCheckpointService(mockTask)
+			expect(pWaitForModule.default).toHaveBeenCalledTimes(1)
 		})
 	})
 })

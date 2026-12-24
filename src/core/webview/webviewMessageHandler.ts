@@ -1752,6 +1752,19 @@ export const webviewMessageHandler = async (
 		case "showTaskWithId":
 			await provider.showTaskWithId(message.text!)
 			break
+		case "switchSessionTab":
+			if (message.taskId || message.text) {
+				await provider.switchSessionTab(message.taskId || message.text!)
+			}
+			break
+		case "closeSessionTab":
+			if (message.taskId || message.text) {
+				await provider.closeSessionTab(message.taskId || message.text!)
+			}
+			break
+		case "newSessionTab":
+			await provider.openNewSessionTab()
+			break
 		case "forkTask": {
 			const targetTaskId = message.taskId || provider.getCurrentTask()?.taskId
 			if (!targetTaskId) {

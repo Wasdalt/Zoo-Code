@@ -28,6 +28,11 @@ type HistoryFeedRow =
 	| { kind: "section"; key: string; label: string; fullPath?: string; count: number }
 	| { kind: "group"; key: string; group: TaskGroup }
 
+const HistoryVirtuosoList = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>((props, ref) => (
+	<div {...props} ref={ref} data-testid="virtuoso-item-list" />
+))
+const HISTORY_VIRTUOSO_COMPONENTS = { List: HistoryVirtuosoList }
+
 function getWorkspaceLabel(workspace: string | undefined, noProjectLabel: string): string {
 	if (!workspace) return noProjectLabel
 	const parts = workspace.split(/[/\\]+/).filter(Boolean)
@@ -64,6 +69,7 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 	const [showBatchDeleteDialog, setShowBatchDeleteDialog] = useState<boolean>(false)
 	const [groupByWorkspace, setGroupByWorkspace] = useState<boolean>(false)
 	const [collapsedWorkspaces, setCollapsedWorkspaces] = useState<Record<string, boolean>>({})
+	const selectedTaskIdSet = useMemo(() => new Set(selectedTaskIds), [selectedTaskIds])
 
 	// Get subtask count for a task (recursive total; excludes independent forks)
 	const getSubtaskCount = useMemo(() => {
@@ -434,11 +440,9 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 						data={flatTasks}
 						data-testid="virtuoso-container"
 						initialTopMostItemIndex={0}
-						components={{
-							List: React.forwardRef((props, ref) => (
-								<div {...props} ref={ref} data-testid="virtuoso-item-list" />
-							)),
-						}}
+						increaseViewportBy={300}
+						computeItemKey={(_index, item) => item.id}
+						components={HISTORY_VIRTUOSO_COMPONENTS}
 						itemContent={(_index, item) => (
 							<TaskItem
 								key={item.id}
@@ -446,7 +450,7 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 								variant="full"
 								showWorkspace={showAllWorkspaces}
 								isSelectionMode={isSelectionMode}
-								isSelected={selectedTaskIds.includes(item.id)}
+								isSelected={selectedTaskIdSet.has(item.id)}
 								onToggleSelection={toggleTaskSelection}
 								onDelete={handleDelete}
 								className="mx-1 my-0.5"
@@ -460,11 +464,9 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 						data={groupedRows}
 						data-testid="virtuoso-container"
 						initialTopMostItemIndex={0}
-						components={{
-							List: React.forwardRef((props, ref) => (
-								<div {...props} ref={ref} data-testid="virtuoso-item-list" />
-							)),
-						}}
+						increaseViewportBy={300}
+						computeItemKey={(_index, row) => row.key}
+						components={HISTORY_VIRTUOSO_COMPONENTS}
 						itemContent={(_index, row) => {
 							if (row.kind === "section") {
 								const collapsed = Boolean(collapsedWorkspaces[row.key])
@@ -502,7 +504,7 @@ const HistoryView = ({ onDone }: HistoryViewProps) => {
 									variant="full"
 									showWorkspace={showAllWorkspaces && !groupByWorkspace}
 									isSelectionMode={isSelectionMode}
-									isSelected={selectedTaskIds.includes(row.group.parent.id)}
+									isSelected={selectedTaskIdSet.has(row.group.parent.id)}
 									onToggleSelection={toggleTaskSelection}
 									onDelete={handleDelete}
 									onToggleExpand={() => toggleExpand(row.group.parent.id)}

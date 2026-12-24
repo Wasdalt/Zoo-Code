@@ -22,11 +22,15 @@ const WARNING_THRESHOLD_MS = 5000
 
 let checkpointInitTimeoutWarnShown = false
 let gitNotInstalledWarnShown = false
+let gitNotInstalledForSession = false
+const failedCheckpointWorkspaces = new Map<string, number>()
 
 /** @internal Reset per-session warning suppression flags (tests only). */
 export function resetCheckpointWarningState() {
 	checkpointInitTimeoutWarnShown = false
 	gitNotInstalledWarnShown = false
+	gitNotInstalledForSession = false
+	failedCheckpointWorkspaces.clear()
 }
 
 function sendCheckpointInitWarn(task: Task, type?: "WAIT_TIMEOUT" | "INIT_TIMEOUT", timeout?: number) {
@@ -36,7 +40,12 @@ function sendCheckpointInitWarn(task: Task, type?: "WAIT_TIMEOUT" | "INIT_TIMEOU
 		}
 		checkpointInitTimeoutWarnShown = true
 	}
-	task.providerRef.deref()?.postMessageToWebview({
+	const provider = task.providerRef.deref()
+	const currentTaskId = provider?.getCurrentTask?.()?.taskId
+	if (currentTaskId !== undefined && currentTaskId !== task.taskId) {
+		return
+	}
+	provider?.postMessageToWebview({
 		type: "checkpointInitWarning",
 		checkpointWarning: type && timeout ? { type, timeout } : undefined,
 	})
@@ -73,6 +82,17 @@ export async function getCheckpointService(task: Task, { interval = 250 }: { int
 
 		if (!workspaceDir) {
 			log("[Task#getCheckpointService] workspace folder not found, disabling checkpoints")
+			task.enableCheckpoints = false
+			return undefined
+		}
+
+		if (gitNotInstalledForSession) {
+			task.enableCheckpoints = false
+			return undefined
+		}
+
+		const failedTimeout = failedCheckpointWorkspaces.get(workspaceDir)
+		if (failedTimeout !== undefined && task.checkpointTimeout <= failedTimeout) {
 			task.enableCheckpoints = false
 			return undefined
 		}
@@ -114,10 +134,12 @@ export async function getCheckpointService(task: Task, { interval = 250 }: { int
 				{ interval, timeout: checkpointTimeoutMs },
 			)
 			if (!task?.checkpointService) {
+				failedCheckpointWorkspaces.set(workspaceDir, task.checkpointTimeout)
 				sendCheckpointInitWarn(task, "INIT_TIMEOUT", task.checkpointTimeout)
 				task.enableCheckpoints = false
 				return undefined
 			} else {
+				failedCheckpointWorkspaces.delete(workspaceDir)
 				sendCheckpointInitWarn(task)
 			}
 			return task.checkpointService
@@ -129,14 +151,19 @@ export async function getCheckpointService(task: Task, { interval = 250 }: { int
 
 		const service = RepoPerTaskCheckpointService.create(options)
 		task.checkpointServiceInitializing = true
-		await checkGitInstallation(task, service, log, provider)
+		await checkGitInstallation(task, service, log, provider, workspaceDir)
 		task.checkpointService = service
 		if (task.enableCheckpoints) {
+			failedCheckpointWorkspaces.delete(workspaceDir)
 			sendCheckpointInitWarn(task)
 		}
 		return service
 	} catch (err) {
+		const workspaceDir = task.cwd || getWorkspacePath()
 		if (err.name === "TimeoutError" && task.enableCheckpoints) {
+			if (workspaceDir) {
+				failedCheckpointWorkspaces.set(workspaceDir, task.checkpointTimeout)
+			}
 			sendCheckpointInitWarn(task, "INIT_TIMEOUT", task.checkpointTimeout)
 		}
 		log(`[Task#getCheckpointService] ${err.message}`)
@@ -151,12 +178,14 @@ async function checkGitInstallation(
 	service: RepoPerTaskCheckpointService,
 	log: (message: string) => void,
 	provider: any,
+	workspaceDir: string,
 ) {
 	try {
 		const gitInstalled = await checkGitInstalled()
 
 		if (!gitInstalled) {
 			log("[Task#getCheckpointService] Git is not installed, disabling checkpoints")
+			gitNotInstalledForSession = true
 			task.enableCheckpoints = false
 			task.checkpointServiceInitializing = false
 
@@ -219,6 +248,9 @@ async function checkGitInstallation(
 			await service.initShadowGit()
 		} catch (err) {
 			log(`[Task#getCheckpointService] initShadowGit -> ${err.message}`)
+			if (err instanceof Error && err.message.includes("nested git repository")) {
+				failedCheckpointWorkspaces.set(workspaceDir, Number.POSITIVE_INFINITY)
+			}
 			task.enableCheckpoints = false
 		}
 	} catch (err) {

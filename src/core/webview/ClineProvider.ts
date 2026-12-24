@@ -56,6 +56,8 @@ import {
 	type ToolUsage,
 	type ExtensionMessage,
 	type ExtensionState,
+	type SessionTabInfo,
+	type SessionTabStatus,
 	type WebviewThemeFixture,
 	type WebviewDiagnosticsSnapshot,
 	type MarketplaceInstalledMetadata,
@@ -290,8 +292,14 @@ export class ClineProvider
 	private nextThemeFixtureProbeId = 0
 	private view?: vscode.WebviewView | vscode.WebviewPanel
 	private markdownPreviewPanel?: vscode.WebviewPanel
+	private static readonly MAX_CONCURRENT_SESSIONS = 5
+	private static readonly MAX_OPEN_SESSION_TABS = 10
+
 	private taskRegistry = new TaskRegistry()
-	private taskScheduler = new TaskScheduler()
+	private taskScheduler = new TaskScheduler(ClineProvider.MAX_CONCURRENT_SESSIONS)
+	private sessionStatusByTaskId = new Map<string, SessionTabStatus>()
+	private unreadSessionTaskIds = new Set<string>()
+	private isDraftSessionTabOpen = false
 	private static readonly delegationTransitionLocks = new Map<string, Promise<void>>()
 	private cancelledDelegationChildIds = new Set<string>()
 	private _workspaceTracker?: WorkspaceTracker // workSpaceTracker read-only for access outside this class
@@ -586,9 +594,13 @@ export class ClineProvider
 		this.taskCreationCallback = (instance: Task) => {
 			this.emit(RooCodeEventName.TaskCreated, instance)
 			this.taskTitleService.onTaskCreated(instance)
+			this.sessionStatusByTaskId.set(instance.taskId, "idle")
 
 			// Create named listener functions so we can remove them later.
-			const onTaskStarted = () => this.emit(RooCodeEventName.TaskStarted, instance.taskId)
+			const onTaskStarted = () => {
+				this.setSessionStatus(instance.taskId, "running")
+				this.emit(RooCodeEventName.TaskStarted, instance.taskId)
+			}
 			const onTaskCompleted = async (taskId: string, tokenUsage: TokenUsage, toolUsage: ToolUsage) => {
 				// Explicitly transition the task to "completed" so that any prior terminal
 				// status (e.g. "interrupted" from a previous cancel) is correctly overwritten.
@@ -612,22 +624,47 @@ export class ClineProvider
 						`[onTaskCompleted] Failed to write completed status for ${taskId}: ${err instanceof Error ? err.message : String(err)}`,
 					)
 				}
+				this.setSessionStatus(taskId, "completed", true)
 				this.emit(RooCodeEventName.TaskCompleted, taskId, tokenUsage, toolUsage)
 			}
 			const onTaskAborted = () => {
 				if (instance.abortReason === "user_cancelled") {
 					this.taskTitleService.cancel(instance.taskId, "user")
 				}
+				if (this.sessionStatusByTaskId.get(instance.taskId) === "running") {
+					this.setSessionStatus(instance.taskId, "idle")
+				}
 				this.emit(RooCodeEventName.TaskAborted, instance.taskId)
 			}
-			const onTaskFocused = () => this.emit(RooCodeEventName.TaskFocused, instance.taskId)
+			const onTaskFocused = () => {
+				this.unreadSessionTaskIds.delete(instance.taskId)
+				this.emit(RooCodeEventName.TaskFocused, instance.taskId)
+			}
 			const onTaskUnfocused = () => this.emit(RooCodeEventName.TaskUnfocused, instance.taskId)
-			const onTaskActive = (taskId: string) => this.emit(RooCodeEventName.TaskActive, taskId)
-			const onTaskInteractive = (taskId: string) => this.emit(RooCodeEventName.TaskInteractive, taskId)
-			const onTaskResumable = (taskId: string) => this.emit(RooCodeEventName.TaskResumable, taskId)
-			const onTaskIdle = (taskId: string) => this.emit(RooCodeEventName.TaskIdle, taskId)
-			const onTaskPaused = (taskId: string) => this.emit(RooCodeEventName.TaskPaused, taskId)
-			const onTaskUnpaused = (taskId: string) => this.emit(RooCodeEventName.TaskUnpaused, taskId)
+			const onTaskActive = (taskId: string) => {
+				this.setSessionStatus(taskId, "running")
+				this.emit(RooCodeEventName.TaskActive, taskId)
+			}
+			const onTaskInteractive = (taskId: string) => {
+				this.setSessionStatus(taskId, "waiting", true)
+				this.emit(RooCodeEventName.TaskInteractive, taskId)
+			}
+			const onTaskResumable = (taskId: string) => {
+				this.setSessionStatus(taskId, "idle")
+				this.emit(RooCodeEventName.TaskResumable, taskId)
+			}
+			const onTaskIdle = (taskId: string) => {
+				this.setSessionStatus(taskId, "idle")
+				this.emit(RooCodeEventName.TaskIdle, taskId)
+			}
+			const onTaskPaused = (taskId: string) => {
+				this.setSessionStatus(taskId, "idle")
+				this.emit(RooCodeEventName.TaskPaused, taskId)
+			}
+			const onTaskUnpaused = (taskId: string) => {
+				this.setSessionStatus(taskId, "running")
+				this.emit(RooCodeEventName.TaskUnpaused, taskId)
+			}
 			const onTaskSpawned = (taskId: string) => this.emit(RooCodeEventName.TaskSpawned, taskId)
 			const onTaskUserMessage = (taskId: string) => this.emit(RooCodeEventName.TaskUserMessage, taskId)
 			const onTaskTokenUsageUpdated = (taskId: string, tokenUsage: TokenUsage, toolUsage: ToolUsage) => {
@@ -767,9 +804,16 @@ export class ClineProvider
 	// When the task is completed, the top instance is removed, reactivating the
 	// previous task.
 	async addClineToStack(task: Task) {
+		const previous = this.taskRegistry.current
+		if (previous && previous !== task) {
+			previous.emit(RooCodeEventName.TaskUnfocused)
+		}
+
 		// Add this cline instance into the stack that represents the order of
 		// all the called tasks.
 		this.taskRegistry.push(task)
+		this.isDraftSessionTabOpen = false
+		this.unreadSessionTaskIds.delete(task.taskId)
 		this.updateActiveTaskContext()
 		task.emit(RooCodeEventName.TaskFocused)
 
@@ -782,6 +826,172 @@ export class ClineProvider
 		if (!state || typeof state.mode !== "string") {
 			throw new Error(t("common:errors.retrieve_current_mode"))
 		}
+	}
+
+	private setSessionStatus(taskId: string, status: SessionTabStatus, markUnreadIfBackground = false): void {
+		const prevStatus = this.sessionStatusByTaskId.get(taskId)
+		this.sessionStatusByTaskId.set(taskId, status)
+		const isBackground = this.taskRegistry.getById(taskId) !== undefined && this.getCurrentTask()?.taskId !== taskId
+		let unreadChanged = false
+		if (markUnreadIfBackground && isBackground && !this.unreadSessionTaskIds.has(taskId)) {
+			this.unreadSessionTaskIds.add(taskId)
+			unreadChanged = true
+		}
+		if (prevStatus !== status || unreadChanged) {
+			void this.postStateToWebviewThrottled()
+		}
+	}
+
+	private getSessionStatus(task: Task): SessionTabStatus {
+		const tracked = this.sessionStatusByTaskId.get(task.taskId)
+		if (tracked) {
+			return tracked
+		}
+		if (task.interactiveAsk) {
+			return "waiting"
+		}
+		return "idle"
+	}
+
+	private getSessionTabs(): SessionTabInfo[] {
+		const tasks = this.taskRegistry.getAll()
+		const currentTaskId = this.getCurrentTask()?.taskId
+		const tabs: SessionTabInfo[] = tasks.map((task) => {
+			const historyItem = this.taskHistoryStore?.get(task.taskId)
+			const firstUserText = task.clineMessages?.find((m) => m.type === "say" && m.say === "text")?.text?.trim()
+			const rawTitle = historyItem?.task?.trim() || firstUserText || task.metadata?.task?.trim() || ""
+			const title = rawTitle.replace(/\s+/g, " ").slice(0, 80)
+			return {
+				taskId: task.taskId,
+				title,
+				status: this.getSessionStatus(task),
+				isActive: currentTaskId === task.taskId,
+				hasUnread: this.unreadSessionTaskIds.has(task.taskId) && currentTaskId !== task.taskId,
+				mode: historyItem?.mode,
+				createdAt: historyItem?.ts,
+			}
+		})
+
+		if (this.isDraftSessionTabOpen && currentTaskId === undefined) {
+			tabs.push({
+				taskId: "__draft__",
+				title: "",
+				status: "draft",
+				isActive: true,
+			})
+		}
+
+		return tabs
+	}
+
+	private async pruneExcessInactiveSessionTabs(protectedTaskId?: string): Promise<void> {
+		const tasks = this.taskRegistry?.getAll?.()
+		if (!tasks || tasks.length < ClineProvider.MAX_OPEN_SESSION_TABS) {
+			return
+		}
+		const currentId = this.getCurrentTask()?.taskId
+		const excessCount = tasks.length - ClineProvider.MAX_OPEN_SESSION_TABS + 1
+		let removed = 0
+		for (const candidate of tasks) {
+			if (removed >= excessCount) {
+				break
+			}
+			if (candidate.taskId === currentId || candidate.taskId === protectedTaskId) {
+				continue
+			}
+			const status = this.getSessionStatus(candidate)
+			if (status === "running" || status === "waiting") {
+				continue
+			}
+			await this.removeTaskById(candidate.taskId)
+			removed++
+		}
+	}
+
+	public async openNewSessionTab(): Promise<void> {
+		const current = this.getCurrentTask()
+		if (current) {
+			current.emit(RooCodeEventName.TaskUnfocused)
+		}
+		this.taskRegistry.clearCurrent()
+		this.isDraftSessionTabOpen = true
+		this.updateActiveTaskContext()
+		await this.postStateToWebview()
+	}
+
+	public async switchSessionTab(taskId: string): Promise<void> {
+		if (taskId === "__draft__") {
+			await this.openNewSessionTab()
+			return
+		}
+
+		const target = this.taskRegistry.getById(taskId)
+		if (!target) {
+			await this.showTaskWithId(taskId)
+			return
+		}
+
+		const previous = this.getCurrentTask()
+		if (previous && previous.taskId !== taskId) {
+			previous.emit(RooCodeEventName.TaskUnfocused)
+		}
+
+		this.isDraftSessionTabOpen = false
+		this.taskRegistry.setCurrent(taskId)
+		this.unreadSessionTaskIds.delete(taskId)
+		target.emit(RooCodeEventName.TaskFocused)
+		this.updateActiveTaskContext()
+		await this.postStateToWebview()
+	}
+
+	public async closeSessionTab(taskId: string): Promise<void> {
+		if (taskId === "__draft__") {
+			this.isDraftSessionTabOpen = false
+			if (!this.getCurrentTask()) {
+				const remaining = this.taskRegistry.getAll()
+				const fallback = remaining[remaining.length - 1]
+				if (fallback) {
+					this.taskRegistry.setCurrent(fallback.taskId)
+					this.unreadSessionTaskIds.delete(fallback.taskId)
+					fallback.emit(RooCodeEventName.TaskFocused)
+				}
+			}
+			this.updateActiveTaskContext()
+			await this.postStateToWebview()
+			return
+		}
+
+		const target = this.taskRegistry.getById(taskId)
+		if (!target) {
+			return
+		}
+
+		const storedHistory = this.taskHistoryStore?.get(taskId)
+		await this.removeTaskById(taskId)
+
+		if (storedHistory?.status === "active" && storedHistory.parentTaskId) {
+			await this.markDelegatedChildInterrupted({
+				childTaskId: storedHistory.id,
+				parentTaskId: storedHistory.parentTaskId,
+			})
+		}
+
+		const nextCurrent = this.getCurrentTask()
+		if (nextCurrent) {
+			this.unreadSessionTaskIds.delete(nextCurrent.taskId)
+			nextCurrent.emit(RooCodeEventName.TaskFocused)
+		} else if (this.taskRegistry.length > 0 && !this.isDraftSessionTabOpen) {
+			const remaining = this.taskRegistry.getAll()
+			const fallback = remaining[remaining.length - 1]
+			if (fallback) {
+				this.taskRegistry.setCurrent(fallback.taskId)
+				this.unreadSessionTaskIds.delete(fallback.taskId)
+				fallback.emit(RooCodeEventName.TaskFocused)
+			}
+		}
+
+		this.updateActiveTaskContext()
+		await this.postStateToWebview()
 	}
 
 	async performPreparationTasks(cline: Task) {
@@ -810,14 +1020,22 @@ export class ClineProvider
 			return
 		}
 
-		// Remove the focused Cline instance from the stack.
-		let task = this.taskRegistry.current
-		if (task) {
-			task = this.taskRegistry.remove(task.taskId)
+		const current = this.taskRegistry.current
+		if (current) {
+			await this.removeTaskById(current.taskId)
 		}
+	}
+
+	async removeTaskById(taskId: string) {
+		const wasCurrent = this.taskRegistry.current?.taskId === taskId
+		let task = this.taskRegistry.remove(taskId)
+		this.sessionStatusByTaskId.delete(taskId)
+		this.unreadSessionTaskIds.delete(taskId)
 
 		if (task) {
-			task.emit(RooCodeEventName.TaskUnfocused)
+			if (wasCurrent) {
+				task.emit(RooCodeEventName.TaskUnfocused)
+			}
 			this.updateActiveTaskContext()
 
 			try {
@@ -1621,9 +1839,12 @@ export class ClineProvider
 		// Check if we're rehydrating the current task to avoid flicker
 		const currentTask = this.getCurrentTask()
 		const isRehydratingCurrentTask = currentTask && currentTask.taskId === historyItem.id
+		const existingTask = this.taskRegistry?.getById?.(historyItem.id)
 
-		if (!isRehydratingCurrentTask) {
-			await this.evictCurrentTask()
+		if (!isRehydratingCurrentTask && existingTask) {
+			if (typeof this.removeTaskById === "function") {
+				await this.removeTaskById(historyItem.id)
+			}
 		}
 
 		// If the history item has a saved mode, restore it and its associated API configuration.
@@ -2930,10 +3151,14 @@ export class ClineProvider
 			taskId: id,
 		})
 		try {
-			if (id !== this.getCurrentTask()?.taskId) {
+			if (this.taskRegistry?.getById?.(id)) {
+				if (id !== this.getCurrentTask()?.taskId) {
+					await this.switchSessionTab(id)
+				}
+			} else if (id !== this.getCurrentTask()?.taskId) {
 				// Non-current task.
 				const { historyItem } = await this.getTaskWithId(id)
-				await this.createTaskWithHistoryItem(historyItem) // Clears existing task.
+				await this.createTaskWithHistoryItem(historyItem)
 			}
 
 			await this.postMessageToWebview({ type: "action", action: "chatButtonClicked" })
@@ -2943,7 +3168,7 @@ export class ClineProvider
 				type: "show-task",
 				taskId: id,
 				elapsedMs: Date.now() - startedAt,
-				messageCount: this.getCurrentTask()?.clineMessages.length ?? 0,
+				messageCount: this.getCurrentTask()?.clineMessages?.length ?? 0,
 			})
 		} catch (error) {
 			this.diagnosticsRecorder.record({
@@ -3614,6 +3839,7 @@ export class ClineProvider
 			clineMessages: currentTask?.clineMessages || [],
 			currentTaskTodos: currentTask?.todoList || [],
 			messageQueue: currentTask?.messageQueueService?.messages,
+			sessionTabs: this.getSessionTabs(),
 			taskHistory: includeTaskHistory
 				? this.taskHistoryStore.getAll().filter((item: HistoryItem) => item.ts && item.task)
 				: [],
@@ -4769,9 +4995,10 @@ export class ClineProvider
 			options.handoffExecutionContext,
 		)
 
-		// Single-open-task invariant: always enforce for user-initiated top-level tasks.
+		// Keep existing sessions running in the background; only prune excess idle tabs.
 		if (!parentTask) {
-			await this.evictCurrentTask().catch(() => {
+			this.isDraftSessionTabOpen = false
+			await this.pruneExcessInactiveSessionTabs?.().catch(() => {
 				// Non-fatal
 			})
 		}

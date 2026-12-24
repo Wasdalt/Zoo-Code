@@ -788,5 +788,18 @@
 		"openSource": "Source (.md)"
 	},
 	"forkConversation": "대화 포크",
-	"removeAttachment": "첨부 파일 제거"
+	"removeAttachment": "첨부 파일 제거",
+	"sessionTabs": {
+		"ariaLabel": "Chat sessions",
+		"newTabTitle": "New chat",
+		"newTabTooltip": "Open a new session tab",
+		"untitled": "New task",
+		"closeTab": "Close {{title}}",
+		"unread": "Updated in background",
+		"statusRunning": "Running",
+		"statusWaiting": "Waiting for input",
+		"statusCompleted": "Completed",
+		"statusDraft": "Draft",
+		"statusIdle": "Idle"
+	}
 }

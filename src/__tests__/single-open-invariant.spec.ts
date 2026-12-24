@@ -66,7 +66,7 @@ describe("Single-open-task invariant", () => {
 		vi.restoreAllMocks()
 	})
 
-	it("User-initiated create: closes existing before opening new", async () => {
+	it("User-initiated create: keeps existing session open in background when creating new", async () => {
 		// Allow profile
 		vi.spyOn(ProfileValidatorMod.ProfileValidator, "isProfileAllowed").mockReturnValue(true)
 
@@ -113,7 +113,7 @@ describe("Single-open-task invariant", () => {
 
 		await privateClineProvider.createTask.call(provider, "New task")
 
-		expect(removeClineFromStack).toHaveBeenCalledTimes(1)
+		expect(removeClineFromStack).not.toHaveBeenCalled()
 		expect(addClineToStack).toHaveBeenCalledTimes(1)
 		expect(schedulespy).toHaveBeenCalledTimes(1)
 	})
@@ -161,20 +161,23 @@ describe("Single-open-task invariant", () => {
 		expect(addClineToStack).toHaveBeenCalledTimes(1)
 	})
 
-	it("History resume path always closes current before rehydration (non-rehydrating case)", async () => {
-		const removeClineFromStack = vi.fn().mockResolvedValue(undefined)
+	it("History resume keeps unrelated open sessions intact and replaces only an existing instance of the same task", async () => {
+		const removeTaskById = vi.fn().mockResolvedValue(undefined)
 		const addClineToStack = vi.fn().mockResolvedValue(undefined)
 		const updateGlobalState = vi.fn().mockResolvedValue(undefined)
 		const schedulespy = vi.fn().mockResolvedValue(undefined)
 
+		const unrelatedTask = { taskId: "other-1", abort: false, abandoned: false }
+		const bgExisting = { taskId: "hist-1", abort: false, abandoned: false }
+		const registry = new TaskRegistry()
+		registry.push(bgExisting as unknown as Task)
+		registry.push(unrelatedTask as unknown as Task)
+
 		const provider = {
-			getCurrentTask: vi.fn(() => undefined), // ensure not rehydrating
+			getCurrentTask: vi.fn(() => unrelatedTask),
+			taskRegistry: registry,
 			taskHistoryStore: { get: vi.fn(() => undefined) },
-			markDelegatedChildInterrupted: vi.fn().mockResolvedValue(undefined),
-			get evictCurrentTask() {
-				return privateClineProvider.evictCurrentTask.bind(this)
-			},
-			removeClineFromStack,
+			removeTaskById,
 			addClineToStack,
 			updateGlobalState,
 			log: vi.fn(),
@@ -219,7 +222,8 @@ describe("Single-open-task invariant", () => {
 
 		const task = await privateClineProvider.createTaskWithHistoryItem.call(provider, historyItem)
 		expect(task).toBeTruthy()
-		expect(removeClineFromStack).toHaveBeenCalledTimes(1)
+		expect(removeTaskById).toHaveBeenCalledWith("hist-1")
+		expect(removeTaskById).toHaveBeenCalledTimes(1)
 		expect(addClineToStack).toHaveBeenCalledTimes(1)
 		expect(schedulespy).toHaveBeenCalledTimes(1)
 	})
@@ -300,28 +304,33 @@ describe("Single-open-task invariant", () => {
 	})
 
 	it("serializes concurrent history resumes before mutating the task registry", async () => {
-		let releaseFirstEviction!: () => void
-		const firstEvictionGate = new Promise<void>((resolve) => {
-			releaseFirstEviction = resolve
+		let releaseFirstResume!: () => void
+		const firstResumeGate = new Promise<void>((resolve) => {
+			releaseFirstResume = resolve
 		})
 		const registry = new TaskRegistry()
-		const evictCurrentTask = vi.fn().mockImplementation(async () => {
-			if (evictCurrentTask.mock.calls.length === 1) {
-				await firstEvictionGate
-			}
-			const current = registry.current
-			if (current) {
-				registry.remove(current.taskId)
-			}
-		})
 		const schedulespy = vi.fn().mockResolvedValue(undefined)
+		const statePayload = {
+			apiConfiguration: { apiProvider: providerIdentifiers.anthropic, consecutiveMistakeLimit: 0 },
+			enableCheckpoints: true,
+			checkpointTimeout: 60,
+			experiments: {},
+			cloudUserInfo: null,
+			taskSyncEnabled: false,
+		}
+		const getState = vi.fn().mockImplementation(async () => {
+			if (getState.mock.calls.length === 1) {
+				await firstResumeGate
+			}
+			return statePayload
+		})
 
 		const provider = {
 			historyTaskCreationQueue: Promise.resolve(),
 			getCurrentTask: vi.fn(() => registry.current),
 			taskRegistry: registry,
 			taskHistoryStore: { get: vi.fn(() => undefined) },
-			evictCurrentTask,
+			removeTaskById: vi.fn().mockResolvedValue(undefined),
 			addClineToStack: vi.fn().mockImplementation(async (task: Task) => registry.push(task)),
 			log: vi.fn(),
 			customModesManager: { getCustomModes: vi.fn().mockResolvedValue([]) },
@@ -329,14 +338,7 @@ describe("Single-open-task invariant", () => {
 				getModeConfigId: vi.fn().mockResolvedValue(undefined),
 				listConfig: vi.fn().mockResolvedValue([]),
 			},
-			getState: vi.fn().mockResolvedValue({
-				apiConfiguration: { apiProvider: providerIdentifiers.anthropic, consecutiveMistakeLimit: 0 },
-				enableCheckpoints: true,
-				checkpointTimeout: 60,
-				experiments: {},
-				cloudUserInfo: null,
-				taskSyncEnabled: false,
-			}),
+			getState,
 			getPendingEditOperation: vi.fn().mockReturnValue(undefined),
 			clearPendingEditOperation: vi.fn(),
 			taskScheduler: { schedule: schedulespy },
@@ -367,18 +369,86 @@ describe("Single-open-task invariant", () => {
 		const firstResume = privateClineProvider.createTaskWithHistoryItem.call(provider, historyItem)
 		const secondResume = privateClineProvider.createTaskWithHistoryItem.call(provider, historyItem)
 
-		await vi.waitFor(() => expect(evictCurrentTask).toHaveBeenCalledTimes(1))
-		expect(provider.getState).not.toHaveBeenCalled()
+		await vi.waitFor(() => expect(getState).toHaveBeenCalledTimes(1))
+		expect(provider.addClineToStack).not.toHaveBeenCalled()
 
-		releaseFirstEviction()
+		releaseFirstResume()
 		const [firstTask, secondTask] = await Promise.all([firstResume, secondResume])
 
 		expect(firstTask).not.toBe(secondTask)
 		expect(firstTask.abortTask).toHaveBeenCalledWith(true)
-		expect(evictCurrentTask).toHaveBeenCalledTimes(1)
 		expect(registry.taskIds).toEqual([historyItem.id])
 		expect(registry.current).toBe(secondTask)
 		expect(schedulespy).toHaveBeenCalledTimes(2)
+	})
+
+	it("switches live session tabs instantly in showTaskWithId and supports openNewSessionTab/closeSessionTab", async () => {
+		const task1 = {
+			taskId: "t1",
+			instanceId: "i1",
+			abort: false,
+			abandoned: false,
+			clineMessages: [],
+			emit: vi.fn(),
+			abortTask: vi.fn().mockResolvedValue(undefined),
+		} as unknown as Task
+		const task2 = {
+			taskId: "t2",
+			instanceId: "i2",
+			abort: false,
+			abandoned: false,
+			clineMessages: [],
+			emit: vi.fn(),
+			abortTask: vi.fn().mockResolvedValue(undefined),
+		} as unknown as Task
+		const registry = new TaskRegistry()
+		registry.push(task1)
+		registry.push(task2)
+
+		const createTaskWithHistoryItem = vi.fn()
+		const provider = {
+			taskRegistry: registry,
+			taskHistoryStore: { get: vi.fn(() => undefined) },
+			sessionStatusByTaskId: new Map(),
+			unreadSessionTaskIds: new Set(["t1"]),
+			isDraftSessionTabOpen: false,
+			taskEventListeners: new WeakMap(),
+			getCurrentTask: () => registry.current,
+			updateActiveTaskContext: vi.fn(),
+			diagnosticsRecorder: { record: vi.fn() },
+			postMessageToWebview: vi.fn().mockResolvedValue(undefined),
+			postStateToWebview: vi.fn().mockResolvedValue(undefined),
+			createTaskWithHistoryItem,
+			get showTaskWithId() {
+				return ClineProvider.prototype.showTaskWithId.bind(this)
+			},
+			get switchSessionTab() {
+				return ClineProvider.prototype.switchSessionTab.bind(this)
+			},
+			get openNewSessionTab() {
+				return ClineProvider.prototype.openNewSessionTab.bind(this)
+			},
+			get closeSessionTab() {
+				return ClineProvider.prototype.closeSessionTab.bind(this)
+			},
+			get removeTaskById() {
+				return ClineProvider.prototype.removeTaskById.bind(this)
+			},
+		} as unknown as ClineProvider
+
+		await provider.showTaskWithId("t1")
+		expect(createTaskWithHistoryItem).not.toHaveBeenCalled()
+		expect(registry.current).toBe(task1)
+		expect(task2.emit).toHaveBeenCalledWith("taskUnfocused")
+		expect(task1.emit).toHaveBeenCalledWith("taskFocused")
+
+		await provider.openNewSessionTab()
+		expect(registry.current).toBeUndefined()
+		expect(registry.taskIds).toEqual(["t1", "t2"])
+
+		await provider.closeSessionTab("t2")
+		expect(registry.taskIds).toEqual(["t1"])
+		expect(task2.abortTask).toHaveBeenCalledWith(true)
 	})
 
 	it("IPC StartNewTask path closes current before new task", async () => {

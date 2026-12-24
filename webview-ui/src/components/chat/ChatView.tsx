@@ -63,6 +63,7 @@ import { StandardTooltip, Button } from "@src/components/ui"
 
 import TelemetryBanner from "../common/TelemetryBanner"
 import VersionIndicator from "../common/VersionIndicator"
+import { ChatSessionTabs } from "./ChatSessionTabs"
 import HistoryPreview from "../history/HistoryPreview"
 import Announcement from "./Announcement"
 import ChatRow from "./ChatRow"
@@ -151,6 +152,7 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 		currentTaskId,
 		currentTaskItem,
 		currentTaskTodos,
+		sessionTabs = [],
 		taskHistory,
 		apiConfiguration,
 		organizationAllowList,
@@ -2247,6 +2249,9 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 						}
 					}}
 				/>
+			)}
+			{sessionTabs.length > 0 && (
+				<ChatSessionTabs tabs={sessionTabs} onNewTab={() => setShowRetiredProviderWarning(false)} />
 			)}
 			{task ? (
 				<>
