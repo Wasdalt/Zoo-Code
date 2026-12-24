@@ -22,6 +22,7 @@ export type TaskMetadataOptions = {
 	mode?: string
 	/** Provider profile name for the task (sticky profile feature) */
 	apiConfigName?: string
+	sessionModelOverrides?: Record<string, unknown>
 	attachedMcpToolNames?: string[]
 	mcpToolSelectionEpoch?: number
 	mcpToolSelectionMessageIndex?: number
@@ -40,6 +41,7 @@ export async function taskMetadata({
 	workspace,
 	mode,
 	apiConfigName,
+	sessionModelOverrides,
 	initialStatus,
 	attachedMcpToolNames,
 	mcpToolSelectionEpoch,
@@ -128,6 +130,7 @@ export async function taskMetadata({
 		workspace,
 		mode,
 		...(typeof apiConfigName === "string" && apiConfigName.length > 0 ? { apiConfigName } : {}),
+		...(sessionModelOverrides && Object.keys(sessionModelOverrides).length > 0 ? { sessionModelOverrides } : {}),
 		...(initialStatus && { status: initialStatus }),
 		...(attachedMcpToolNames !== undefined && { attachedMcpToolNames }),
 		...(mcpToolSelectionEpoch !== undefined && { mcpToolSelectionEpoch }),

@@ -1142,7 +1142,7 @@ export const webviewMessageHandler = async (
 			// Join broadcasts before refreshing consent that changed during launch.
 			provider.isViewLaunched = true
 			await provider.postStateToWebviewWithoutClineMessages()
-			void provider.restoreActiveSessionTabOnLaunch().catch(() => {})
+			void provider.restoreActiveSessionTabOnLaunch?.().catch(() => {})
 			break
 		case "webviewHeartbeat":
 			// Confirm renderer liveness and advance the watchdog recovery health window.
@@ -3193,7 +3193,11 @@ export const webviewMessageHandler = async (
 		}
 
 		case "mode":
-			await provider.handleModeSwitch(message.text as Mode)
+			if (typeof provider.handleSessionModeSwitch === "function") {
+				await provider.handleSessionModeSwitch(message.text as Mode)
+			} else {
+				await provider.handleModeSwitch(message.text as Mode)
+			}
 			break
 		case "updatePrompt":
 			if (message.promptMode && message.customPrompt !== undefined) {
@@ -3498,7 +3502,11 @@ export const webviewMessageHandler = async (
 				typeof patch === "object" &&
 				!Array.isArray(patch)
 			) {
-				await provider.updateProfileModel(message.text, expectedProvider, patch)
+				if (typeof provider.updateSessionProfileModel === "function") {
+					await provider.updateSessionProfileModel(message.text, expectedProvider, patch)
+				} else {
+					await provider.updateProfileModel(message.text, expectedProvider, patch)
+				}
 			}
 			break
 		}
@@ -3547,7 +3555,11 @@ export const webviewMessageHandler = async (
 		case "loadApiConfigurationById":
 			if (message.text) {
 				try {
-					await provider.activateProviderProfile({ id: message.text })
+					if (typeof provider.activateSessionProviderProfile === "function") {
+						await provider.activateSessionProviderProfile({ id: message.text })
+					} else {
+						await provider.activateProviderProfile({ id: message.text })
+					}
 				} catch (error) {
 					provider.log(
 						`Error load api configuration by ID: ${JSON.stringify(error, Object.getOwnPropertyNames(error), 2)}`,

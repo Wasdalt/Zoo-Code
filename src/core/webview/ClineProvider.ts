@@ -58,6 +58,7 @@ import {
 	type ExtensionState,
 	type SessionTabInfo,
 	type SessionTabStatus,
+	type OrganizationAllowList,
 	type WebviewThemeFixture,
 	type WebviewDiagnosticsSnapshot,
 	type MarketplaceInstalledMetadata,
@@ -261,6 +262,128 @@ const PROFILE_MODEL_RESET_ONLY_KEYS: ReadonlySet<string> = new Set([
 // reset-only keys above, but a valid level may be set because the effort picker needs it.
 const PROFILE_REASONING_PATCH_KEYS: ReadonlySet<string> = new Set(["reasoningEffort", "enableReasoningEffort"])
 
+function applySessionModelOverridesToConfig(
+	baseConfig: ProviderSettings,
+	overrides?: Record<string, unknown>,
+): ProviderSettings {
+	if (!overrides || Object.keys(overrides).length === 0) {
+		return baseConfig
+	}
+	const merged: Record<string, unknown> = { ...baseConfig }
+	for (const [key, value] of Object.entries(overrides)) {
+		if (value === null || value === undefined) {
+			delete merged[key]
+		} else {
+			merged[key] = value
+		}
+	}
+	return merged as ProviderSettings
+}
+
+function mergeSessionModelOverridesMap(
+	existing: Record<string, unknown> | undefined,
+	patch: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+	const next: Record<string, unknown> = { ...(existing ?? {}) }
+	for (const [key, value] of Object.entries(patch)) {
+		if (value === null || value === undefined) {
+			delete next[key]
+		} else {
+			next[key] = value
+		}
+	}
+	return Object.keys(next).length > 0 ? next : undefined
+}
+
+function validateAndMergeModelPatch(
+	stored: ProviderSettings,
+	expectedProvider: string,
+	patch: Record<string, unknown>,
+	organizationAllowList: OrganizationAllowList,
+	profileLabel: string,
+): { merged: ProviderSettings; sanitizedPatch: Record<string, unknown> } {
+	// Unset provider (e.g. the seeded default profile) resolves to anthropic, matching getState().
+	const storedProvider = stored.apiProvider ?? providerIdentifiers.anthropic
+
+	if (storedProvider !== expectedProvider) {
+		throw new Error(`Profile "${profileLabel}" provider changed from "${expectedProvider}" to "${storedProvider}"`)
+	}
+
+	const merged: Record<string, unknown> = { ...stored, apiProvider: storedProvider }
+	const sanitizedPatch: Record<string, unknown> = {}
+
+	for (const [key, value] of Object.entries(patch)) {
+		if (PROFILE_REASONING_PATCH_KEYS.has(key)) {
+			if (key === "reasoningEffort") {
+				if (value === null || value === undefined) {
+					delete merged[key]
+					sanitizedPatch[key] = null
+					continue
+				}
+
+				if (
+					typeof value !== "string" ||
+					(value !== "disable" &&
+						!reasoningEffortsExtended.includes(value as (typeof reasoningEffortsExtended)[number]))
+				) {
+					throw new Error(`Key "reasoningEffort" must be a known level or null`)
+				}
+			} else if (value === null || value === undefined) {
+				delete merged[key]
+				sanitizedPatch[key] = null
+				continue
+			} else if (typeof value !== "boolean") {
+				throw new Error(`Key "enableReasoningEffort" must be a boolean or null`)
+			}
+
+			merged[key] = value
+			sanitizedPatch[key] = value
+		} else if (PROFILE_MODEL_ID_PATCH_KEYS.has(key)) {
+			if (typeof value !== "string" || value.length === 0) {
+				throw new Error(`Key "${key}" must be a non-empty string in a model patch`)
+			}
+
+			merged[key] = value
+			sanitizedPatch[key] = value
+		} else if (PROFILE_MODEL_RESET_ONLY_KEYS.has(key)) {
+			if (value !== null && value !== undefined) {
+				throw new Error(`Key "${key}" can only be cleared in a model patch`)
+			}
+
+			delete merged[key]
+			sanitizedPatch[key] = null
+		} else {
+			throw new Error(`Key "${key}" is not allowed in a model patch`)
+		}
+	}
+
+	if (storedProvider === providerIdentifiers.bedrock) {
+		if (merged.apiModelId === BEDROCK_CUSTOM_ARN_MODEL_ID) {
+			// The allow-list only sees apiModelId, so a patch must not select an ARN it cannot supply.
+			if (typeof merged.awsCustomArn !== "string" || !merged.awsCustomArn.trim()) {
+				throw new Error(`Model "${BEDROCK_CUSTOM_ARN_MODEL_ID}" requires an existing custom ARN`)
+			}
+		} else {
+			// A retained ARN would override the allow-listed model, so drop it with its context fields.
+			for (const key of PROFILE_MODEL_RESET_ONLY_KEYS) {
+				if (key.startsWith("aws")) {
+					delete merged[key]
+					sanitizedPatch[key] = null
+				}
+			}
+		}
+	}
+
+	if (
+		organizationAllowList &&
+		!ProfileValidator.isProfileAllowed(merged as ProviderSettings, organizationAllowList)
+	) {
+		throw new OrganizationAllowListViolationError(t("common:errors.violated_organization_allowlist"))
+	}
+
+	return { merged: merged as ProviderSettings, sanitizedPatch }
+}
+
 type GetStateOptions = {
 	includeTaskHistory?: boolean
 }
@@ -311,6 +434,18 @@ export class ClineProvider
 	private sessionNavigationSeq = 0
 	private hasAttemptedInitialTabRestore = false
 	private isDraftSessionTabOpen = false
+	private suppressWebviewStatePushDepth = 0
+	private draftSessionSettings: {
+		mode?: Mode
+		apiConfigName?: string
+		apiConfiguration?: ProviderSettings
+		sessionModelOverrides?: Record<string, unknown>
+	} | null = null
+	private globalDefaultSettingsSnapshot: {
+		mode?: Mode
+		apiConfigName?: string
+		apiConfiguration?: ProviderSettings
+	} | null = null
 	private static readonly delegationTransitionLocks = new Map<string, Promise<void>>()
 	private cancelledDelegationChildIds = new Set<string>()
 	private _workspaceTracker?: WorkspaceTracker // workSpaceTracker read-only for access outside this class
@@ -1188,6 +1323,56 @@ export class ClineProvider
 				options?.currentTaskItemOverride ??
 				(currentTaskId ? this.taskHistoryStore?.get?.(currentTaskId) : undefined)
 
+			let sessionApiConfiguration: ProviderSettings | undefined
+			if (isLoadingSession) {
+				if (currentTaskItem?.apiConfigName && typeof this.providerSettingsManager?.getProfile === "function") {
+					try {
+						const {
+							name: _n,
+							id: _id,
+							...profileSettings
+						} = await this.providerSettingsManager.getProfile({
+							name: currentTaskItem.apiConfigName,
+						})
+						sessionApiConfiguration = applySessionModelOverridesToConfig(
+							profileSettings,
+							currentTaskItem.sessionModelOverrides,
+						)
+					} catch {
+						// Ignore missing/unloaded profile during loading preview; hydration will resolve full state.
+					}
+				}
+				if (!sessionApiConfiguration && typeof this.contextProxy?.getProviderSettings === "function") {
+					sessionApiConfiguration = applySessionModelOverridesToConfig(
+						this.contextProxy.getProviderSettings(),
+						currentTaskItem?.sessionModelOverrides,
+					)
+				}
+			} else if (currentTask) {
+				sessionApiConfiguration = currentTask.apiConfiguration
+			} else {
+				sessionApiConfiguration =
+					this.draftSessionSettings?.apiConfiguration ??
+					this.globalDefaultSettingsSnapshot?.apiConfiguration ??
+					this.contextProxy.getProviderSettings?.()
+			}
+
+			const effectiveMode = isLoadingSession
+				? currentTaskItem?.mode || stateValues.mode || defaultModeSlug
+				: currentTask
+					? currentTask.taskMode || stateValues.mode || defaultModeSlug
+					: this.draftSessionSettings?.mode ||
+						this.globalDefaultSettingsSnapshot?.mode ||
+						stateValues.mode ||
+						defaultModeSlug
+			const effectiveApiConfigName = isLoadingSession
+				? currentTaskItem?.apiConfigName || stateValues.currentApiConfigName
+				: currentTask
+					? currentTask.taskApiConfigName || stateValues.currentApiConfigName
+					: this.draftSessionSettings?.apiConfigName ||
+						this.globalDefaultSettingsSnapshot?.apiConfigName ||
+						stateValues.currentApiConfigName
+
 			await this.postMessageToWebview({
 				type: "sessionSwitched",
 				state: {
@@ -1198,15 +1383,9 @@ export class ClineProvider
 					currentTaskTodos: isLoadingSession ? [] : currentTask?.todoList || [],
 					messageQueue: isLoadingSession ? [] : (currentTask?.messageQueueService?.messages ?? []),
 					sessionTabs: this.getSessionTabs(),
-					mode:
-						(isLoadingSession ? currentTaskItem?.mode : currentTask?.taskMode) ||
-						stateValues.mode ||
-						defaultModeSlug,
-					currentApiConfigName: isLoadingSession
-						? currentTaskItem?.apiConfigName || stateValues.currentApiConfigName
-						: currentTask
-							? currentTask.taskApiConfigName || stateValues.currentApiConfigName
-							: stateValues.currentApiConfigName,
+					mode: effectiveMode,
+					currentApiConfigName: effectiveApiConfigName,
+					...(sessionApiConfiguration ? { apiConfiguration: sessionApiConfiguration } : {}),
 				},
 				pendingChanges,
 				isLoadingSession,
@@ -1228,6 +1407,47 @@ export class ClineProvider
 		await Promise.all([statePush, pendingChangesPush])
 	}
 
+	public captureGlobalDefaultSnapshotIfUnset(): void {
+		if (this.globalDefaultSettingsSnapshot) {
+			return
+		}
+		this.refreshGlobalDefaultSnapshot()
+	}
+
+	public refreshGlobalDefaultSnapshot(): void {
+		try {
+			const stateValues = this.contextProxy?.getValues?.()
+			const apiConfiguration = this.contextProxy?.getProviderSettings?.()
+			if (!stateValues && !apiConfiguration) {
+				return
+			}
+			this.globalDefaultSettingsSnapshot = {
+				mode: (stateValues?.mode as Mode | undefined) ?? undefined,
+				apiConfigName: stateValues?.currentApiConfigName,
+				apiConfiguration: apiConfiguration ? { ...apiConfiguration } : undefined,
+			}
+		} catch {
+			// Ignore partial context mocks in unit tests.
+		}
+	}
+
+	private initDraftSessionFromDefaultsIfUnset(): void {
+		if (this.draftSessionSettings) {
+			return
+		}
+		this.captureGlobalDefaultSnapshotIfUnset()
+		const snap = this.globalDefaultSettingsSnapshot
+		if (!snap) {
+			this.draftSessionSettings = {}
+			return
+		}
+		this.draftSessionSettings = {
+			mode: snap.mode,
+			apiConfigName: snap.apiConfigName,
+			apiConfiguration: snap.apiConfiguration ? { ...snap.apiConfiguration } : undefined,
+		}
+	}
+
 	public async openNewSessionTab(): Promise<void> {
 		this.sessionNavigationSeq = (this.sessionNavigationSeq ?? 0) + 1
 		const current = this.getCurrentTask()
@@ -1236,6 +1456,7 @@ export class ClineProvider
 		}
 		this.taskRegistry.clearCurrent()
 		this.isDraftSessionTabOpen = true
+		this.initDraftSessionFromDefaultsIfUnset?.()
 		this.activeSessionTabId = undefined
 		this.pendingLoadingTaskId = undefined
 		this.persistSessionTabsState?.()
@@ -2164,6 +2385,7 @@ export class ClineProvider
 	): Promise<Task> {
 		const isSupersededNavigation = () =>
 			options?.expectedNavSeq !== undefined && options.expectedNavSeq !== this.sessionNavigationSeq
+		this.captureGlobalDefaultSnapshotIfUnset?.()
 		// Check if we're rehydrating the current task to avoid flicker
 		const currentTask = this.getCurrentTask()
 		const isRehydratingCurrentTask = currentTask && currentTask.taskId === historyItem.id
@@ -2216,14 +2438,15 @@ export class ClineProvider
 							const hasActualSettings = !!fullProfile.apiProvider
 
 							if (hasActualSettings) {
-								await this.activateProviderProfile(
-									{ name: profile.name },
-									{
-										persistModeConfig: false,
-										expectedCurrentTaskId: historyItem.id,
-										skipWebviewStatePush: true,
-									},
-								)
+								this.suppressWebviewStatePushDepth++
+								try {
+									await this.activateProviderProfile(
+										{ name: profile.name },
+										{ persistModeConfig: false, expectedCurrentTaskId: historyItem.id },
+									)
+								} finally {
+									this.suppressWebviewStatePushDepth--
+								}
 							} else {
 								// The task will continue with the current/default configuration.
 							}
@@ -2253,15 +2476,19 @@ export class ClineProvider
 			if (profile?.name) {
 				try {
 					if (profile.apiProvider) {
-						await this.activateProviderProfile(
-							{ name: profile.name },
-							{
-								persistModeConfig: false,
-								persistTaskHistory: false,
-								expectedCurrentTaskId: historyItem.id,
-								skipWebviewStatePush: true,
-							},
-						)
+						this.suppressWebviewStatePushDepth++
+						try {
+							await this.activateProviderProfile(
+								{ name: profile.name },
+								{
+									persistModeConfig: false,
+									persistTaskHistory: false,
+									expectedCurrentTaskId: historyItem.id,
+								},
+							)
+						} finally {
+							this.suppressWebviewStatePushDepth--
+						}
 					}
 				} catch (error) {
 					// Log the error but continue with task restoration.
@@ -2281,13 +2508,17 @@ export class ClineProvider
 
 		const { apiConfiguration, enableCheckpoints, checkpointTimeout, experiments, diffFuzzyThreshold } =
 			await this.getState({ includeTaskHistory: false })
+		const effectiveTaskApiConfiguration = applySessionModelOverridesToConfig(
+			apiConfiguration,
+			historyItem.sessionModelOverrides,
+		)
 		const task = new Task({
 			provider: this,
-			apiConfiguration,
+			apiConfiguration: effectiveTaskApiConfiguration,
 			enableCheckpoints,
 			checkpointTimeout,
-			consecutiveMistakeLimit: apiConfiguration.consecutiveMistakeLimit,
-			toolRepetitionSoftLimit: apiConfiguration.toolRepetitionSoftLimit,
+			consecutiveMistakeLimit: effectiveTaskApiConfiguration.consecutiveMistakeLimit,
+			toolRepetitionSoftLimit: effectiveTaskApiConfiguration.toolRepetitionSoftLimit,
 			historyItem,
 			experiments,
 			rootTask: historyItem.rootTask,
@@ -2943,88 +3174,19 @@ export class ClineProvider
 			await this.enqueueProviderProfileMutation(
 				async (signal) => {
 					const { name: _name, ...stored } = await this.providerSettingsManager.getProfile({ name })
-
-					// Unset provider (e.g. the seeded default profile) resolves to anthropic, matching getState().
-					const storedProvider = stored.apiProvider ?? providerIdentifiers.anthropic
-
-					if (storedProvider !== expectedProvider) {
-						throw new Error(
-							`Profile "${name}" provider changed from "${expectedProvider}" to "${storedProvider}"`,
-						)
-					}
-
-					const merged: Record<string, unknown> = { ...stored, apiProvider: storedProvider }
-
-					for (const [key, value] of Object.entries(patch)) {
-						if (PROFILE_REASONING_PATCH_KEYS.has(key)) {
-							if (key === "reasoningEffort") {
-								if (value === null || value === undefined) {
-									delete merged[key]
-									continue
-								}
-
-								if (
-									typeof value !== "string" ||
-									(value !== "disable" &&
-										!reasoningEffortsExtended.includes(
-											value as (typeof reasoningEffortsExtended)[number],
-										))
-								) {
-									throw new Error(`Key "reasoningEffort" must be a known level or null`)
-								}
-							} else if (value === null || value === undefined) {
-								delete merged[key]
-								continue
-							} else if (typeof value !== "boolean") {
-								throw new Error(`Key "enableReasoningEffort" must be a boolean or null`)
-							}
-
-							merged[key] = value
-						} else if (PROFILE_MODEL_ID_PATCH_KEYS.has(key)) {
-							if (typeof value !== "string" || value.length === 0) {
-								throw new Error(`Key "${key}" must be a non-empty string in a model patch`)
-							}
-
-							merged[key] = value
-						} else if (PROFILE_MODEL_RESET_ONLY_KEYS.has(key)) {
-							if (value !== null && value !== undefined) {
-								throw new Error(`Key "${key}" can only be cleared in a model patch`)
-							}
-
-							delete merged[key]
-						} else {
-							throw new Error(`Key "${key}" is not allowed in a model patch`)
-						}
-					}
-
-					if (storedProvider === providerIdentifiers.bedrock) {
-						if (merged.apiModelId === BEDROCK_CUSTOM_ARN_MODEL_ID) {
-							// The allow-list only sees apiModelId, so a patch must not select an ARN it cannot supply.
-							if (typeof merged.awsCustomArn !== "string" || !merged.awsCustomArn.trim()) {
-								throw new Error(
-									`Model "${BEDROCK_CUSTOM_ARN_MODEL_ID}" requires an existing custom ARN`,
-								)
-							}
-						} else {
-							// A retained ARN would override the allow-listed model, so drop it with its context fields.
-							for (const key of PROFILE_MODEL_RESET_ONLY_KEYS) {
-								if (key.startsWith("aws")) delete merged[key]
-							}
-						}
-					}
-
 					const { organizationAllowList } = await this.getState()
-
-					if (!ProfileValidator.isProfileAllowed(merged as ProviderSettings, organizationAllowList)) {
-						throw new OrganizationAllowListViolationError(
-							t("common:errors.violated_organization_allowlist"),
-						)
-					}
+					const { merged } = validateAndMergeModelPatch(
+						stored,
+						expectedProvider,
+						patch,
+						organizationAllowList,
+						name,
+					)
 
 					if (signal.aborted) return
 
 					try {
-						await this.persistProviderProfile(name, merged as ProviderSettings, true, signal)
+						await this.persistProviderProfile(name, merged, true, signal)
 					} catch (persistError) {
 						// Saving and activating are separate writes. Put the previous profile back so
 						// storage, context settings, and the task do not disagree about the model.
@@ -3051,6 +3213,253 @@ export class ClineProvider
 					: error instanceof OrganizationAllowListViolationError
 						? error.message
 						: t("common:errors.create_api_config"),
+			)
+		}
+	}
+
+	private shouldScopeSwitchToSession(): boolean {
+		return Boolean(
+			this.getCurrentTask() ||
+			this.isDraftSessionTabOpen ||
+			this.taskRegistry.length > 0 ||
+			(this.openSessionTabIds?.length ?? 0) > 0,
+		)
+	}
+
+	private async resolveProfileSettingsWithoutGlobalActivation(
+		args: { name: string } | { id: string },
+	): Promise<ProviderSettings & { name: string; id?: string }> {
+		if (typeof this.providerSettingsManager?.getProfile === "function") {
+			return await this.providerSettingsManager.getProfile(args)
+		}
+		return await this.providerSettingsManager.activateProfile(args)
+	}
+
+	private async persistTaskSessionConfigToHistory(
+		taskId: string,
+		patch: {
+			mode?: string
+			apiConfigName?: string
+			sessionModelOverrides?: Record<string, unknown> | undefined
+			clearOverrides?: boolean
+		},
+	): Promise<void> {
+		const taskHistoryItem = this.getTaskHistoryItem(taskId)
+		if (!taskHistoryItem) {
+			return
+		}
+		const nextItem: HistoryItem = {
+			...taskHistoryItem,
+			...(patch.mode !== undefined ? { mode: patch.mode } : {}),
+			...(patch.apiConfigName !== undefined ? { apiConfigName: patch.apiConfigName } : {}),
+		}
+		if (patch.clearOverrides) {
+			delete nextItem.sessionModelOverrides
+		} else if (patch.sessionModelOverrides !== undefined) {
+			if (Object.keys(patch.sessionModelOverrides).length > 0) {
+				nextItem.sessionModelOverrides = { ...patch.sessionModelOverrides }
+			} else {
+				delete nextItem.sessionModelOverrides
+			}
+		}
+		await this.updateTaskHistory(nextItem)
+	}
+
+	/**
+	 * Switches mode strictly for the active session (live Task or draft "New session")
+	 * without mutating other open tabs or global mode defaults when tabs exist.
+	 */
+	public async handleSessionModeSwitch(newMode: Mode): Promise<void> {
+		if (!this.shouldScopeSwitchToSession()) {
+			await this.handleModeSwitch(newMode)
+			return
+		}
+
+		return this.enqueueProviderProfileMutation(async (signal) => {
+			if (signal.aborted) return
+
+			const task = this.getCurrentTask()
+			const lockApiConfigAcrossModes = this.context.workspaceState.get("lockApiConfigAcrossModes", false)
+			let modeProfile: (ProviderSettings & { name: string; id?: string }) | undefined
+
+			if (!lockApiConfigAcrossModes) {
+				try {
+					const savedConfigId = await this.getModeConfigId(newMode)
+					if (signal.aborted) return
+					const listApiConfig = await this.providerSettingsManager.listConfig()
+					const profileMeta = savedConfigId ? listApiConfig.find(({ id }) => id === savedConfigId) : undefined
+					if (profileMeta?.name) {
+						const full = await this.resolveProfileSettingsWithoutGlobalActivation({
+							name: profileMeta.name,
+						})
+						if (full.apiProvider) {
+							modeProfile = full
+						}
+					}
+				} catch (error) {
+					this.log(
+						`[handleSessionModeSwitch] Failed to load mode profile for '${newMode}': ${
+							error instanceof Error ? error.message : String(error)
+						}`,
+					)
+				}
+			}
+
+			if (signal.aborted) return
+
+			if (task) {
+				TelemetryService.instance.captureModeSwitch?.(task.taskId, newMode)
+				task.emit(RooCodeEventName.TaskModeSwitched, task.taskId, newMode)
+				;(task as unknown as { _taskMode: string })._taskMode = newMode
+
+				const historyPatch: {
+					mode: string
+					apiConfigName?: string
+					clearOverrides?: boolean
+				} = { mode: newMode }
+
+				if (modeProfile) {
+					const { name, id: _id, ...settings } = modeProfile
+					task.setTaskApiConfigName(name)
+					task.setSessionModelOverrides?.(undefined)
+					task.updateApiConfiguration(settings)
+					historyPatch.apiConfigName = name
+					historyPatch.clearOverrides = true
+				}
+
+				await this.persistTaskSessionConfigToHistory(task.taskId, historyPatch)
+				await this.postTabSwitchStateToWebview(task.taskId)
+				return
+			}
+
+			this.initDraftSessionFromDefaultsIfUnset()
+			const nextDraft = {
+				...(this.draftSessionSettings ?? {}),
+				mode: newMode,
+			}
+			if (modeProfile) {
+				const { name, id: _id, ...settings } = modeProfile
+				nextDraft.apiConfigName = name
+				nextDraft.apiConfiguration = settings
+				delete nextDraft.sessionModelOverrides
+			}
+			this.draftSessionSettings = nextDraft
+			await this.postTabSwitchStateToWebview(undefined)
+		})
+	}
+
+	/**
+	 * Switches provider profile strictly for the active session (live Task or draft "New session")
+	 * without altering the stored global default or other open tabs.
+	 */
+	public async activateSessionProviderProfile(args: { name: string } | { id: string }): Promise<void> {
+		if (!this.shouldScopeSwitchToSession()) {
+			await this.activateProviderProfile(args)
+			return
+		}
+
+		return this.enqueueProviderProfileMutation(async (signal) => {
+			if (signal.aborted) return
+			const {
+				name,
+				id: _id,
+				...providerSettings
+			} = await this.resolveProfileSettingsWithoutGlobalActivation(args)
+			if (signal.aborted) return
+
+			const task = this.getCurrentTask()
+			if (task) {
+				task.setTaskApiConfigName(name)
+				task.setSessionModelOverrides?.(undefined)
+				task.updateApiConfiguration(providerSettings)
+				await this.persistTaskSessionConfigToHistory(task.taskId, {
+					apiConfigName: name,
+					clearOverrides: true,
+				})
+				await this.postTabSwitchStateToWebview(task.taskId)
+				return
+			}
+
+			this.initDraftSessionFromDefaultsIfUnset()
+			this.draftSessionSettings = {
+				...(this.draftSessionSettings ?? {}),
+				apiConfigName: name,
+				apiConfiguration: providerSettings,
+				sessionModelOverrides: undefined,
+			}
+			await this.postTabSwitchStateToWebview(undefined)
+		})
+	}
+
+	/**
+	 * Patches model ID / reasoning settings strictly for the active session (live Task or draft "New session")
+	 * without mutating the shared profile on disk or affecting other open sessions.
+	 */
+	public async updateSessionProfileModel(
+		name: string,
+		expectedProvider: string,
+		patch: Record<string, unknown>,
+	): Promise<void> {
+		if (!this.shouldScopeSwitchToSession()) {
+			await this.updateProfileModel(name, expectedProvider, patch)
+			return
+		}
+
+		try {
+			await this.enqueueProviderProfileMutation(async (signal) => {
+				if (signal.aborted) return
+
+				const task = this.getCurrentTask()
+				const { organizationAllowList, apiConfiguration: stateApiConfiguration } = await this.getState({
+					includeTaskHistory: false,
+				})
+				if (signal.aborted) return
+
+				if (task) {
+					const { merged, sanitizedPatch } = validateAndMergeModelPatch(
+						task.apiConfiguration,
+						expectedProvider,
+						patch,
+						organizationAllowList,
+						task.taskApiConfigName ?? name,
+					)
+					const nextOverrides = mergeSessionModelOverridesMap(task.sessionModelOverrides, sanitizedPatch)
+					task.updateApiConfiguration(merged)
+					task.setSessionModelOverrides?.(nextOverrides)
+					await this.persistTaskSessionConfigToHistory(task.taskId, {
+						sessionModelOverrides: nextOverrides ?? {},
+					})
+					await this.postTabSwitchStateToWebview(task.taskId)
+					return
+				}
+
+				this.initDraftSessionFromDefaultsIfUnset()
+				const baseDraftConfig = this.draftSessionSettings?.apiConfiguration ?? stateApiConfiguration
+				const draftLabel = this.draftSessionSettings?.apiConfigName ?? name
+				const { merged, sanitizedPatch } = validateAndMergeModelPatch(
+					baseDraftConfig,
+					expectedProvider,
+					patch,
+					organizationAllowList,
+					draftLabel,
+				)
+				const nextOverrides = mergeSessionModelOverridesMap(
+					this.draftSessionSettings?.sessionModelOverrides,
+					sanitizedPatch,
+				)
+				this.draftSessionSettings = {
+					...(this.draftSessionSettings ?? {}),
+					apiConfiguration: merged,
+					sessionModelOverrides: nextOverrides,
+				}
+				await this.postTabSwitchStateToWebview(undefined)
+			})
+		} catch (error) {
+			this.log(`Error updating session model: ${error instanceof Error ? error.message : String(error)}`)
+			vscode.window.showErrorMessage(
+				error instanceof OrganizationAllowListViolationError
+					? error.message
+					: t("common:errors.create_api_config"),
 			)
 		}
 	}
@@ -3203,7 +3612,7 @@ export class ClineProvider
 		const persistModeConfig = options?.persistModeConfig ?? true
 		const persistTaskHistory = options?.persistTaskHistory ?? true
 		const skipCurrentTaskRebuild = options?.skipCurrentTaskRebuild ?? false
-		const skipWebviewStatePush = options?.skipWebviewStatePush ?? false
+		const skipWebviewStatePush = (options?.skipWebviewStatePush ?? false) || this.suppressWebviewStatePushDepth > 0
 
 		if (!skipCurrentTaskRebuild) {
 			// See `upsertProviderProfile` for a description of what this is doing.
@@ -3241,6 +3650,7 @@ export class ClineProvider
 			if (options?.expectedCurrentTaskId) {
 				await this.postStateToWebviewWithoutTaskHistory()
 			} else {
+				this.refreshGlobalDefaultSnapshot()
 				await this.postStateToWebview()
 			}
 		}
@@ -3683,6 +4093,9 @@ export class ClineProvider
 			...(forked.title ? { title: forked.title } : {}),
 			...(forked.historyItem.forkedFromTaskId ? { forkedFromTaskId: forked.historyItem.forkedFromTaskId } : {}),
 			...(forked.historyItem.forkSourceTs !== undefined ? { forkSourceTs: forked.historyItem.forkSourceTs } : {}),
+			...(sourceHistoryItem.sessionModelOverrides
+				? { sessionModelOverrides: { ...sourceHistoryItem.sessionModelOverrides } }
+				: {}),
 			status: forked.historyItem.status,
 		}
 
@@ -4206,6 +4619,15 @@ export class ClineProvider
 		}
 		const currentTaskApiConfigName = currentTask?.taskApiConfigName
 		const currentTaskApiConfiguration = currentTask?.apiConfiguration
+		const isDraftActive = !currentTask && (this.isDraftSessionTabOpen || this.draftSessionSettings !== null)
+		const draftApiConfig = isDraftActive ? this.draftSessionSettings?.apiConfiguration : undefined
+		const draftApiConfigName = isDraftActive ? this.draftSessionSettings?.apiConfigName : undefined
+		const draftMode = isDraftActive ? this.draftSessionSettings?.mode : undefined
+		const fallbackDefaultApiConfig =
+			!currentTask && !draftApiConfig ? this.globalDefaultSettingsSnapshot?.apiConfiguration : undefined
+		const fallbackDefaultApiConfigName =
+			!currentTask && !draftApiConfigName ? this.globalDefaultSettingsSnapshot?.apiConfigName : undefined
+		const fallbackDefaultMode = !currentTask && !draftMode ? this.globalDefaultSettingsSnapshot?.mode : undefined
 		let zooCodeState: {
 			zooCodeIsAuthenticated: boolean
 			zooCodeUserName: string | undefined
@@ -4242,7 +4664,8 @@ export class ClineProvider
 		const telemetrySetting = this.contextProxy.getValue("telemetrySetting") ?? "unset"
 		return {
 			version: this.context.extension?.packageJSON?.version ?? "",
-			apiConfiguration: currentTaskApiConfiguration ?? apiConfiguration,
+			apiConfiguration:
+				currentTaskApiConfiguration ?? draftApiConfig ?? fallbackDefaultApiConfig ?? apiConfiguration,
 			customInstructions,
 			alwaysAllowReadOnly: alwaysAllowReadOnly ?? false,
 			alwaysAllowReadOnlyOutsideWorkspace: alwaysAllowReadOnlyOutsideWorkspace ?? false,
@@ -4319,11 +4742,13 @@ export class ClineProvider
 			"mcp.dynamicLoad.initialK": mcpDynamicLoadInitialK,
 			"mcp.dynamicLoad.searchTurns": mcpDynamicLoadSearchTurns,
 			"mcp.dynamicLoad.searchK": mcpDynamicLoadSearchK,
-			currentApiConfigName: currentTask ? currentTaskApiConfigName : currentApiConfigName,
+			currentApiConfigName: currentTask
+				? currentTaskApiConfigName
+				: (draftApiConfigName ?? fallbackDefaultApiConfigName ?? currentApiConfigName),
 			listApiConfigMeta: listApiConfigMeta ?? [],
 			pinnedApiConfigs: pinnedApiConfigs ?? {},
 			pinnedModels: pinnedModels ?? {},
-			mode: currentTaskMode ?? mode ?? defaultModeSlug,
+			mode: currentTaskMode ?? draftMode ?? fallbackDefaultMode ?? mode ?? defaultModeSlug,
 			customModePrompts: customModePrompts ?? {},
 			customSupportPrompts: customSupportPrompts ?? {},
 			enhancementApiConfigId,
@@ -5380,6 +5805,9 @@ export class ClineProvider
 		options: CreateTaskOptions & {
 			handoffExecutionContext?: DelegatedChildContext
 			segments?: MentionSegment[]
+			mode?: string
+			apiConfigName?: string
+			sessionModelOverrides?: Record<string, unknown>
 		} = {},
 		configuration: RooCodeSettings = {},
 	): Promise<Task> {
@@ -5429,14 +5857,31 @@ export class ClineProvider
 			}
 		}
 
+		const activeDraft = !parentTask ? this.draftSessionSettings : null
+		const draftOptions = activeDraft
+			? {
+					...(activeDraft.mode && !options.mode ? { mode: activeDraft.mode } : {}),
+					...(activeDraft.apiConfigName && !options.apiConfigName
+						? { apiConfigName: activeDraft.apiConfigName }
+						: {}),
+					...(activeDraft.sessionModelOverrides && !options.sessionModelOverrides
+						? { sessionModelOverrides: activeDraft.sessionModelOverrides }
+						: {}),
+				}
+			: {}
+
 		const {
-			apiConfiguration,
+			apiConfiguration: baseApiConfiguration,
 			enableCheckpoints,
 			checkpointTimeout,
 			experiments,
 			organizationAllowList,
 			diffFuzzyThreshold,
 		} = await this.getState()
+		const apiConfiguration =
+			!parentTask && !configuration?.currentApiConfigName && activeDraft?.apiConfiguration
+				? activeDraft.apiConfiguration
+				: baseApiConfiguration
 		const effectiveApiConfiguration = getEffectiveTaskApiConfiguration(
 			apiConfiguration,
 			options.handoffExecutionContext,
@@ -5446,6 +5891,7 @@ export class ClineProvider
 		if (!parentTask) {
 			this.sessionNavigationSeq = (this.sessionNavigationSeq ?? 0) + 1
 			this.isDraftSessionTabOpen = false
+			this.draftSessionSettings = null
 			this.pendingLoadingTaskId = undefined
 			await this.pruneExcessInactiveSessionTabs?.().catch(() => {
 				// Non-fatal
@@ -5475,6 +5921,7 @@ export class ClineProvider
 			// its initial state update, so state.currentTaskId is available ASAP.
 			startTask: false,
 			diffFuzzyThreshold,
+			...draftOptions,
 			...options,
 			rateLimitClock: this.rateLimitClock,
 		})

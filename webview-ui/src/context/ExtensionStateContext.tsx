@@ -392,6 +392,7 @@ export const ExtensionStateContextProvider: React.FC<{
 				messageQueue: NonNullable<ExtensionState["messageQueue"]>
 				mode?: ExtensionState["mode"]
 				currentApiConfigName?: string
+				apiConfiguration?: ExtensionState["apiConfiguration"]
 				pendingChanges: PendingFileChangeSummary[]
 			}
 		>(),
@@ -447,6 +448,8 @@ export const ExtensionStateContextProvider: React.FC<{
 	const [skills, setSkills] = useState<SkillMetadata[]>([])
 	const [rules, setRules] = useState<RuleMetadata[]>([])
 	const [pendingChanges, setPendingChanges] = useState<PendingFileChangeSummary[]>([])
+	const pendingChangesRef = useRef(pendingChanges)
+	pendingChangesRef.current = pendingChanges
 	const [includeTaskHistoryInEnhance, setIncludeTaskHistoryInEnhance] = useState(
 		() => initialState?.includeTaskHistoryInEnhance ?? true,
 	)
@@ -529,6 +532,7 @@ export const ExtensionStateContextProvider: React.FC<{
 							messageQueue: newState.messageQueue ?? [],
 							mode: newState.mode,
 							currentApiConfigName: newState.currentApiConfigName,
+							apiConfiguration: newState.apiConfiguration,
 							pendingChanges: [],
 						})
 					} else if (
@@ -625,6 +629,10 @@ export const ExtensionStateContextProvider: React.FC<{
 								incoming.currentApiConfigName ??
 								cachedForTarget.currentApiConfigName ??
 								prevState.currentApiConfigName,
+							apiConfiguration:
+								incoming.apiConfiguration ??
+								cachedForTarget.apiConfiguration ??
+								prevState.apiConfiguration,
 						}))
 						break
 					}
@@ -673,22 +681,43 @@ export const ExtensionStateContextProvider: React.FC<{
 							messageQueue: incoming.messageQueue ?? [],
 							mode: incoming.mode,
 							currentApiConfigName: incoming.currentApiConfigName,
+							apiConfiguration: incoming.apiConfiguration,
 							pendingChanges: nextPending,
 						})
 					}
 
-					setState((prevState) => ({
-						...prevState,
-						currentTaskId: incoming.currentTaskId,
-						currentTaskItem: incoming.currentTaskItem,
-						clineMessages: resolvedMessages,
-						clineMessagesSeq: incoming.clineMessagesSeq ?? prevState.clineMessagesSeq,
-						currentTaskTodos: incoming.currentTaskTodos ?? [],
-						messageQueue: incoming.messageQueue ?? [],
-						sessionTabs: incoming.sessionTabs ?? prevState.sessionTabs,
-						mode: incoming.mode ?? prevState.mode,
-						currentApiConfigName: incoming.currentApiConfigName ?? prevState.currentApiConfigName,
-					}))
+					setState((prevState) => {
+						if (
+							prevState.currentTaskId &&
+							prevState.currentTaskId !== incoming.currentTaskId &&
+							prevState.clineMessages.length > 0 &&
+							!sessionCacheRef.current.has(prevState.currentTaskId)
+						) {
+							sessionCacheRef.current.set(prevState.currentTaskId, {
+								currentTaskItem: prevState.currentTaskItem,
+								clineMessages: prevState.clineMessages,
+								currentTaskTodos: prevState.currentTaskTodos ?? [],
+								messageQueue: prevState.messageQueue ?? [],
+								mode: prevState.mode,
+								currentApiConfigName: prevState.currentApiConfigName,
+								apiConfiguration: prevState.apiConfiguration,
+								pendingChanges: pendingChangesRef.current,
+							})
+						}
+						return {
+							...prevState,
+							currentTaskId: incoming.currentTaskId,
+							currentTaskItem: incoming.currentTaskItem,
+							clineMessages: resolvedMessages,
+							clineMessagesSeq: incoming.clineMessagesSeq ?? prevState.clineMessagesSeq,
+							currentTaskTodos: incoming.currentTaskTodos ?? [],
+							messageQueue: incoming.messageQueue ?? [],
+							sessionTabs: incoming.sessionTabs ?? prevState.sessionTabs,
+							mode: incoming.mode ?? prevState.mode,
+							currentApiConfigName: incoming.currentApiConfigName ?? prevState.currentApiConfigName,
+							apiConfiguration: incoming.apiConfiguration ?? prevState.apiConfiguration,
+						}
+					})
 					break
 				}
 				case "action": {
@@ -1083,6 +1112,7 @@ export const ExtensionStateContextProvider: React.FC<{
 							messageQueue: prevState.messageQueue ?? [],
 							mode: prevState.mode,
 							currentApiConfigName: prevState.currentApiConfigName,
+							apiConfiguration: prevState.apiConfiguration,
 							pendingChanges,
 						})
 					}
@@ -1141,6 +1171,7 @@ export const ExtensionStateContextProvider: React.FC<{
 							messageQueue: cachedTarget.messageQueue,
 							mode: cachedTarget.mode ?? prevState.mode,
 							currentApiConfigName: cachedTarget.currentApiConfigName ?? prevState.currentApiConfigName,
+							apiConfiguration: cachedTarget.apiConfiguration ?? prevState.apiConfiguration,
 							sessionTabs: nextSessionTabs,
 						}
 					}
@@ -1218,6 +1249,7 @@ export const ExtensionStateContextProvider: React.FC<{
 							messageQueue: cachedFallback.messageQueue,
 							mode: cachedFallback.mode ?? prevState.mode,
 							currentApiConfigName: cachedFallback.currentApiConfigName ?? prevState.currentApiConfigName,
+							apiConfiguration: cachedFallback.apiConfiguration ?? prevState.apiConfiguration,
 							sessionTabs: nextSessionTabs,
 						}
 					}

@@ -1199,6 +1199,144 @@ describe("ClineProvider flicker-free cancel", () => {
 		expect(workspaceStore.get("zooCode.activeSessionTabId")).toBe("t3")
 	})
 
+	it("isolates profile, model, reasoningEffort, and mode per session without overwriting other sessions", async () => {
+		const posted: unknown[] = []
+		provider.postMessageToWebview = vi.fn().mockImplementation(async (msg) => {
+			posted.push(msg)
+		})
+
+		vi.spyOn(provider.providerSettingsManager, "listConfig").mockResolvedValue([
+			{ name: "profile-a", id: "id-a", apiProvider: providerIdentifiers.openrouter },
+			{ name: "profile-b", id: "id-b", apiProvider: providerIdentifiers.anthropic },
+		])
+		const getProfileSpy = vi
+			.spyOn(provider.providerSettingsManager, "getProfile")
+			.mockImplementation(async (params) => {
+				if (("id" in params && params.id === "id-b") || ("name" in params && params.name === "profile-b")) {
+					return {
+						name: "profile-b",
+						id: "id-b",
+						apiProvider: providerIdentifiers.anthropic,
+						apiModelId: "claude-sonnet-4-5",
+					}
+				}
+				return {
+					name: "profile-a",
+					id: "id-a",
+					apiProvider: providerIdentifiers.openrouter,
+					openRouterModelId: "openai/gpt-4o",
+				}
+			})
+		const saveConfigSpy = vi.spyOn(provider.providerSettingsManager, "saveConfig")
+		vi.spyOn(provider.providerSettingsManager, "getModeConfigId").mockResolvedValue(undefined)
+
+		const task1 = {
+			taskId: "t1",
+			instanceId: "i1",
+			taskMode: "code",
+			_taskMode: "code",
+			taskApiConfigName: "profile-a",
+			apiConfiguration: {
+				apiProvider: providerIdentifiers.openrouter,
+				openRouterModelId: "openai/gpt-4o",
+			} as ProviderSettings,
+			sessionModelOverrides: undefined as Record<string, unknown> | undefined,
+			emit: vi.fn(),
+			abortTask: vi.fn().mockResolvedValue(undefined),
+			setTaskApiConfigName: vi.fn((name: string | undefined) => {
+				task1.taskApiConfigName = name ?? ""
+			}),
+			setSessionModelOverrides: vi.fn((ov: Record<string, unknown> | undefined) => {
+				task1.sessionModelOverrides = ov
+			}),
+			updateApiConfiguration: vi.fn((cfg: ProviderSettings) => {
+				task1.apiConfiguration = cfg
+			}),
+		}
+		const task2 = {
+			taskId: "t2",
+			instanceId: "i2",
+			taskMode: "architect",
+			_taskMode: "architect",
+			taskApiConfigName: "profile-a",
+			apiConfiguration: {
+				apiProvider: providerIdentifiers.openrouter,
+				openRouterModelId: "openai/gpt-4o",
+			} as ProviderSettings,
+			sessionModelOverrides: undefined as Record<string, unknown> | undefined,
+			emit: vi.fn(),
+			abortTask: vi.fn().mockResolvedValue(undefined),
+			setTaskApiConfigName: vi.fn((name: string | undefined) => {
+				task2.taskApiConfigName = name ?? ""
+			}),
+			setSessionModelOverrides: vi.fn((ov: Record<string, unknown> | undefined) => {
+				task2.sessionModelOverrides = ov
+			}),
+			updateApiConfiguration: vi.fn((cfg: ProviderSettings) => {
+				task2.apiConfiguration = cfg
+			}),
+		}
+
+		seedRegistry(provider, task1, task2)
+		provider["openSessionTabIds"] = ["t1", "t2"]
+		provider["taskRegistry"].setCurrent("t1")
+
+		// 1. Change model & reasoningEffort in t1: updates ONLY t1 and does NOT call saveConfig on disk
+		await provider.updateSessionProfileModel("profile-a", providerIdentifiers.openrouter, {
+			openRouterModelId: "google/gemini-2.5-pro",
+			reasoningEffort: "high",
+			enableReasoningEffort: true,
+		})
+		expect(saveConfigSpy).not.toHaveBeenCalled()
+		expect(task1.apiConfiguration).toMatchObject({
+			apiProvider: providerIdentifiers.openrouter,
+			openRouterModelId: "google/gemini-2.5-pro",
+			reasoningEffort: "high",
+			enableReasoningEffort: true,
+		})
+		expect(task2.apiConfiguration).toMatchObject({
+			apiProvider: providerIdentifiers.openrouter,
+			openRouterModelId: "openai/gpt-4o",
+		})
+		expect(task2.apiConfiguration.reasoningEffort).toBeUndefined()
+
+		// 2. Switch t2 profile to profile-b (anthropic): t1 stays on openrouter + gemini + high
+		await provider.switchSessionTab("t2")
+		await provider.activateSessionProviderProfile({ id: "id-b" })
+		expect(getProfileSpy).toHaveBeenCalledWith({ id: "id-b" })
+		expect(task2.taskApiConfigName).toBe("profile-b")
+		expect(task2.apiConfiguration).toMatchObject({
+			apiProvider: providerIdentifiers.anthropic,
+			apiModelId: "claude-sonnet-4-5",
+		})
+		expect(task1.taskApiConfigName).toBe("profile-a")
+		expect(task1.apiConfiguration.openRouterModelId).toBe("google/gemini-2.5-pro")
+
+		// 3. Switch mode in t2 to debug: t1 keeps code
+		await provider.handleSessionModeSwitch("debug")
+		expect((task2 as { _taskMode: string })._taskMode).toBe("debug")
+		expect((task1 as { _taskMode: string })._taskMode).toBe("code")
+
+		// 4. Switching back to t1 posts t1's exact apiConfiguration & mode in sessionSwitched
+		posted.length = 0
+		await provider.switchSessionTab("t1")
+		expect(posted).toContainEqual(
+			expect.objectContaining({
+				type: "sessionSwitched",
+				state: expect.objectContaining({
+					currentTaskId: "t1",
+					mode: "code",
+					currentApiConfigName: "profile-a",
+					apiConfiguration: expect.objectContaining({
+						apiProvider: providerIdentifiers.openrouter,
+						openRouterModelId: "google/gemini-2.5-pro",
+						reasoningEffort: "high",
+					}),
+				}),
+			}),
+		)
+	})
+
 	afterAll(() => {
 		vi.restoreAllMocks()
 	})

@@ -1191,6 +1191,9 @@ describe("mergeExtensionState", () => {
 				clineMessages,
 				sessionTabs,
 				isSessionLoading,
+				mode,
+				currentApiConfigName,
+				apiConfiguration,
 				switchSessionOptimistically,
 				closeSessionTabOptimistically,
 			} = useExtensionState()
@@ -1199,6 +1202,9 @@ describe("mergeExtensionState", () => {
 				<div>
 					<div data-testid="st-task-id">{currentTaskId ?? "none"}</div>
 					<div data-testid="st-loading">{String(Boolean(isSessionLoading))}</div>
+					<div data-testid="st-mode">{mode}</div>
+					<div data-testid="st-profile">{currentApiConfigName}</div>
+					<div data-testid="st-apiconfig">{JSON.stringify(apiConfiguration)}</div>
 					<div data-testid="st-msgs">{JSON.stringify(clineMessages)}</div>
 					<div data-testid="st-tabs">{JSON.stringify(sessionTabs)}</div>
 					<button
@@ -1295,6 +1301,69 @@ describe("mergeExtensionState", () => {
 				screen.getByTestId("st-close-t2").click()
 			})
 			expect(screen.getByTestId("st-task-id").textContent).toBe("t3")
+		})
+
+		it("restores per-session apiConfiguration, mode, and currentApiConfigName from cache and sessionSwitched", () => {
+			render(
+				<ExtensionStateContextProvider
+					initialState={{
+						currentTaskId: "t1",
+						mode: "code",
+						currentApiConfigName: "profile-a",
+						apiConfiguration: {
+							apiProvider: providerIdentifiers.openrouter,
+							openRouterModelId: "model-a",
+						},
+						clineMessages: [{ ts: 1, type: "say", say: "text", text: "from t1" }],
+						sessionTabs: [
+							{ taskId: "t1", title: "One", status: "idle", isActive: true },
+							{ taskId: "t2", title: "Two", status: "idle", isActive: false },
+						],
+					}}>
+					<SessionTabsHarness />
+				</ExtensionStateContextProvider>,
+			)
+
+			act(() => {
+				window.dispatchEvent(
+					new MessageEvent("message", {
+						data: {
+							type: "sessionSwitched",
+							isLoadingSession: false,
+							state: {
+								currentTaskId: "t2",
+								mode: "architect",
+								currentApiConfigName: "profile-b",
+								apiConfiguration: {
+									apiProvider: providerIdentifiers.anthropic,
+									apiModelId: "claude-sonnet",
+									reasoningEffort: "high",
+								},
+								clineMessages: [{ ts: 2, type: "say", say: "text", text: "from t2" }],
+								clineMessagesSeq: 12,
+							},
+						},
+					}),
+				)
+			})
+			expect(screen.getByTestId("st-mode").textContent).toBe("architect")
+			expect(screen.getByTestId("st-profile").textContent).toBe("profile-b")
+			expect(JSON.parse(screen.getByTestId("st-apiconfig").textContent!)).toMatchObject({
+				apiProvider: providerIdentifiers.anthropic,
+				apiModelId: "claude-sonnet",
+				reasoningEffort: "high",
+			})
+
+			// Switching optimistically back to cached t1 immediately restores t1's own provider/model/mode
+			act(() => {
+				screen.getByTestId("st-switch-t1").click()
+			})
+			expect(screen.getByTestId("st-mode").textContent).toBe("code")
+			expect(screen.getByTestId("st-profile").textContent).toBe("profile-a")
+			expect(JSON.parse(screen.getByTestId("st-apiconfig").textContent!)).toMatchObject({
+				apiProvider: providerIdentifiers.openrouter,
+				openRouterModelId: "model-a",
+			})
 		})
 	})
 })

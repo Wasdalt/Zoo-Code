@@ -312,6 +312,10 @@ export interface TaskOptions extends CreateTaskOptions {
 	diffFuzzyThreshold?: number
 	/** Explicit task-local execution context for a delegated child. */
 	handoffExecutionContext?: TaskExecutionContext
+	/** Explicit mode/profile/overrides carried from an isolated draft session tab. */
+	mode?: string
+	apiConfigName?: string
+	sessionModelOverrides?: Record<string, unknown>
 }
 
 type AssistantMessagePersistenceResult = boolean
@@ -431,6 +435,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	 * @see {@link taskApiConfigName} - For sync access after initialization
 	 */
 	private _taskApiConfigName: string | undefined
+	private _sessionModelOverrides: Record<string, unknown> | undefined
 
 	/**
 	 * Promise that resolves when the task API config name has been initialized.
@@ -817,6 +822,9 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		rateLimitClock,
 		diffFuzzyThreshold,
 		handoffExecutionContext,
+		mode,
+		apiConfigName,
+		sessionModelOverrides,
 	}: TaskOptions) {
 		super()
 		this.segments = segments
@@ -905,21 +913,27 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		if (handoffExecutionContext) {
 			this._taskMode = handoffExecutionContext.mode
 			this._taskApiConfigName = handoffExecutionContext.apiConfigName
+			this._sessionModelOverrides = sessionModelOverrides ? { ...sessionModelOverrides } : undefined
 			this.taskModeReady = Promise.resolve()
 			this.taskApiConfigReady = Promise.resolve()
 			TelemetryService.instance.captureTaskCreated(this.taskId)
 		} else if (historyItem) {
 			this._taskMode = historyItem.mode || defaultModeSlug
 			this._taskApiConfigName = historyItem.apiConfigName
+			this._sessionModelOverrides = historyItem.sessionModelOverrides
+				? { ...historyItem.sessionModelOverrides }
+				: undefined
 			this.taskModeReady = Promise.resolve()
 			this.taskApiConfigReady = Promise.resolve()
 			TelemetryService.instance.captureTaskRestarted(this.taskId)
 		} else {
-			// For new tasks, don't set the mode/apiConfigName yet - wait for async initialization.
-			this._taskMode = undefined
-			this._taskApiConfigName = undefined
-			this.taskModeReady = this.initializeTaskMode(provider)
-			this.taskApiConfigReady = this.initializeTaskApiConfigName(provider)
+			// For new tasks, don't set the mode/apiConfigName yet - wait for async initialization
+			// unless explicit isolated draft-tab values were passed in options.
+			this._taskMode = mode
+			this._taskApiConfigName = apiConfigName
+			this._sessionModelOverrides = sessionModelOverrides ? { ...sessionModelOverrides } : undefined
+			this.taskModeReady = mode ? Promise.resolve() : this.initializeTaskMode(provider)
+			this.taskApiConfigReady = apiConfigName ? Promise.resolve() : this.initializeTaskApiConfigName(provider)
 			TelemetryService.instance.captureTaskCreated(this.taskId)
 		}
 
@@ -1225,6 +1239,14 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	 */
 	public setTaskApiConfigName(apiConfigName: string | undefined): void {
 		this._taskApiConfigName = apiConfigName
+	}
+
+	public get sessionModelOverrides(): Record<string, unknown> | undefined {
+		return this._sessionModelOverrides
+	}
+
+	public setSessionModelOverrides(overrides: Record<string, unknown> | undefined): void {
+		this._sessionModelOverrides = overrides && Object.keys(overrides).length > 0 ? { ...overrides } : undefined
 	}
 
 	public setPendingTaskAction(pendingAction: PendingTaskAction): void {
@@ -2009,6 +2031,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				workspace: this.cwd,
 				mode: this._taskMode || defaultModeSlug, // Use the task's own mode, not the current provider mode.
 				apiConfigName: this._taskApiConfigName, // Use the task's own provider profile, not the current provider profile.
+				sessionModelOverrides: this._sessionModelOverrides,
 				initialStatus: this.initialStatus,
 				attachedMcpToolNames: this.mcpToolSelection.initialized ? [...this.attachedMcpToolNames] : undefined,
 				mcpToolSelectionEpoch: this.mcpToolSelection.epoch,
