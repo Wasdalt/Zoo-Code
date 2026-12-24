@@ -309,4 +309,54 @@ describe("resolveAdaptiveReasoningEffort", () => {
 			),
 		).toBe(12_000)
 	})
+
+	it.each([
+		"Run a security audit on auth",
+		"Проверь узкое место в кеше и гонки",
+		"Сравни два варианта и сделай ревью",
+	])("escalates short RU/EN complex prompt (%s) to high", (text) => {
+		expect(
+			resolveAdaptiveReasoningEffort({
+				apiConfiguration: {},
+				modelInfo: { supportsReasoningEffort: ["low", "medium", "high"] },
+				mode: "code",
+				messages: [{ role: "user", content: text }],
+			}),
+		).toBe("high")
+	})
+
+	it("escalates multi-step tool loops at lowered thresholds (12 -> medium, 20 -> high)", () => {
+		const makeCleanSteps = (count: number): Anthropic.Messages.MessageParam[] => {
+			const msgs: Anthropic.Messages.MessageParam[] = [{ role: "user", content: "List modules" }]
+			for (let i = 0; i < count; i++) {
+				msgs.push({
+					role: "assistant",
+					content: [{ type: "tool_use", id: `${i}`, name: "list_files", input: {} }],
+				})
+				msgs.push({
+					role: "user",
+					content: [{ type: "tool_result", tool_use_id: `${i}`, content: "ok" }],
+				})
+			}
+			return msgs
+		}
+
+		expect(
+			resolveAdaptiveReasoningEffort({
+				apiConfiguration: {},
+				modelInfo: { supportsReasoningEffort: ["low", "medium", "high"] },
+				mode: "code",
+				messages: makeCleanSteps(12),
+			}),
+		).toBe("medium")
+
+		expect(
+			resolveAdaptiveReasoningEffort({
+				apiConfiguration: {},
+				modelInfo: { supportsReasoningEffort: ["low", "medium", "high"] },
+				mode: "code",
+				messages: makeCleanSteps(20),
+			}),
+		).toBe("high")
+	})
 })

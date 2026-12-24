@@ -123,6 +123,8 @@ const PARALLEL_READ_ONLY_TOOLS = new Set<string>([
 	"web_search",
 	"read_command_output",
 	"read_background_output",
+	"load_tools",
+	"mcp_load",
 ])
 
 /** Canonicalizes a tool name through TOOL_ALIASES (e.g. search_and_replace → edit). */
@@ -301,6 +303,12 @@ async function executeReadOnlyToolBlock(
 			return true
 		case "read_background_output":
 			await readBackgroundOutputTool.handle(cline, block as ToolUse<"read_background_output">, callbacks)
+			return true
+		case "load_tools":
+			await loadToolsTool.handle(cline, block as ToolUse<"load_tools">, callbacks)
+			return true
+		case "mcp_load":
+			await mcpLoadTool.handle(cline, block as ToolUse<"mcp_load">, callbacks)
 			return true
 		default:
 			return false

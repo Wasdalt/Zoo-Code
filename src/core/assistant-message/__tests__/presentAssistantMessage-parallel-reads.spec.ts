@@ -439,4 +439,50 @@ describe("presentAssistantMessage parallel read-only batching", () => {
 
 		expect(events).toEqual(["start:1:same.ts", "end:1:same.ts", "start:2:same.ts", "end:2:same.ts"])
 	})
+
+	it("runs read_file and load_tools together in one parallel read-only batch", async () => {
+		let releaseRead!: () => void
+		const readPending = new Promise<void>((resolve) => {
+			releaseRead = resolve
+		})
+		const events: string[] = []
+
+		mockReadFileHandle.mockImplementation(async (_task: Task, _block: ToolUse, callbacks: ToolCallbacks) => {
+			events.push("read:start")
+			await readPending
+			callbacks.pushToolResult("file-ok")
+			events.push("read:end")
+		})
+		;(mockTask as unknown as { loadBuiltinTools: ReturnType<typeof vi.fn> }).loadBuiltinTools = vi
+			.fn()
+			.mockImplementation(async () => {
+				events.push("load_tools:run")
+				releaseRead()
+				return [{ name: "git_inspect", description: "Inspect git", added: true }]
+			})
+
+		mockTask.assistantMessageContent = [
+			{
+				type: "tool_use",
+				id: "call_read",
+				name: "read_file",
+				params: { path: "src/app.ts" },
+				nativeArgs: { path: "src/app.ts" },
+				partial: false,
+			},
+			{
+				type: "tool_use",
+				id: "call_load",
+				name: "load_tools",
+				params: { names: '["git_inspect"]' },
+				nativeArgs: { names: ["git_inspect"], query: null },
+				partial: false,
+			} as unknown as ToolUse<"read_file">,
+		]
+
+		await presentAssistantMessage(mockTask as unknown as Task, snapshot)
+
+		expect(events).toEqual(["read:start", "load_tools:run", "read:end"])
+		expect(mockTask.userMessageContent).toHaveLength(2)
+	})
 })

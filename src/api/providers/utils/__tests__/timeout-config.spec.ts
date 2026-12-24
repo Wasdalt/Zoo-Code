@@ -1,6 +1,10 @@
 // npx vitest run api/providers/utils/__tests__/timeout-config.spec.ts
 
-import { getApiRequestTimeout } from "../timeout-config"
+import {
+	DEFAULT_STREAM_CHUNK_IDLE_TIMEOUT_MS,
+	getApiRequestTimeout,
+	getStreamChunkIdleTimeout,
+} from "../timeout-config"
 import * as vscode from "vscode"
 
 // Mock vscode
@@ -135,5 +139,17 @@ describe("getApiRequestTimeout", () => {
 		const timeout = getApiRequestTimeout()
 
 		expect(timeout).toBe(600000) // Should fall back to default since it's not a number
+	})
+})
+
+describe("getStreamChunkIdleTimeout", () => {
+	it("caps the mid-stream idle timeout at 120s when apiRequestTimeout is larger", () => {
+		expect(getStreamChunkIdleTimeout(600_000)).toBe(DEFAULT_STREAM_CHUNK_IDLE_TIMEOUT_MS)
+		expect(getStreamChunkIdleTimeout(1_200_000)).toBe(120_000)
+	})
+
+	it("preserves smaller user-configured request timeouts", () => {
+		expect(getStreamChunkIdleTimeout(30_000)).toBe(30_000)
+		expect(getStreamChunkIdleTimeout(25)).toBe(25)
 	})
 })

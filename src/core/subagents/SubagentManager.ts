@@ -56,11 +56,23 @@ import { codeNavigationTool } from "../tools/CodeNavigationTool"
 import type { ToolCallbacks } from "../tools/BaseTool"
 import type { ToolResponse, ToolUse } from "../../shared/tools"
 import { sanitizeToolUseId } from "../../utils/tool-id"
+import { pruneOldToolResults } from "../context-management/pruneToolResults"
+import type { ApiMessage } from "../task-persistence"
+import {
+	DEFAULT_STREAM_CHUNK_IDLE_TIMEOUT_MS,
+	getApiRequestTimeout,
+	getStreamChunkIdleTimeout,
+} from "../../api/providers/utils/timeout-config"
+import { createTimeoutError } from "../../api/providers/utils/abort-signal"
+import { isNonRetryableApiError } from "../../api/providers/utils/error-handler"
 import type { Task } from "../task/Task"
 
 const execFileAsync = promisify(execFile)
 
 const SUBAGENT_TIMEOUT_MS = 180_000
+const SUBAGENT_MAX_TRANSIENT_RETRIES = 2
+const SUBAGENT_RETRY_BASE_MS = 1_500
+const SUBAGENT_RETRY_MAX_MS = 15_000
 const COMMAND_TIMEOUT_MS = 30_000
 const MAX_COMMAND_OUTPUT_BYTES = 64 * 1024
 
@@ -854,24 +866,85 @@ function formatToolResultForApi(
 	return truncateToolText(String(result ?? ""))
 }
 
-function trimSubagentConversation(conversation: Anthropic.MessageParam[]): void {
-	const serializedSize = () => {
+function buildPrunedSubagentMessages(conversation: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+	return pruneOldToolResults(conversation as ApiMessage[], {
+		keepRecent: 4,
+		maxChars: 4_000,
+		totalBudgetChars: 48_000,
+	}) as Anthropic.MessageParam[]
+}
+
+function trimSubagentConversation(conversation: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+	const serializedSize = (msgs: Anthropic.MessageParam[]) => {
 		try {
-			return JSON.stringify(conversation).length
+			return JSON.stringify(msgs).length
 		} catch {
 			return 0
 		}
 	}
-	if (conversation.length <= 7 || serializedSize() <= MAX_SUBAGENT_CONVERSATION_CHARS) {
-		return
+	let pruned = buildPrunedSubagentMessages(conversation)
+	if (conversation.length <= 7 || serializedSize(pruned) <= MAX_SUBAGENT_CONVERSATION_CHARS) {
+		return pruned
 	}
-	// Keep the initial user assignment and drop the oldest assistant+tool_result pairs until within budget.
-	while (conversation.length > 7 && serializedSize() > MAX_SUBAGENT_CONVERSATION_CHARS) {
+	// Keep the initial user assignment and drop the oldest assistant+tool_result pairs until pruned view fits budget.
+	while (conversation.length > 7 && serializedSize(pruned) > MAX_SUBAGENT_CONVERSATION_CHARS) {
 		conversation.splice(1, 2)
+		pruned = buildPrunedSubagentMessages(conversation)
+	}
+	return pruned
+}
+
+function getSubagentStreamTimeouts(): { firstChunkMs: number; chunkIdleMs: number } {
+	try {
+		const firstChunkMs = getApiRequestTimeout()
+		return { firstChunkMs, chunkIdleMs: getStreamChunkIdleTimeout(firstChunkMs) }
+	} catch {
+		return { firstChunkMs: SUBAGENT_TIMEOUT_MS, chunkIdleMs: DEFAULT_STREAM_CHUNK_IDLE_TIMEOUT_MS }
 	}
 }
 
-async function consumeModelTurn(
+function getRetryAfterDelayMs(error: unknown): number | undefined {
+	if (!error || typeof error !== "object") {
+		return undefined
+	}
+	const headers = (error as { headers?: { get?: (k: string) => string | null } & Record<string, unknown> }).headers
+	if (!headers) {
+		return undefined
+	}
+	const readHeader = (name: string): string | null | undefined =>
+		typeof headers.get === "function" ? headers.get(name) : (headers[name] as string | undefined)
+	const ms = Number(readHeader("retry-after-ms"))
+	if (Number.isFinite(ms) && ms > 0) {
+		return Math.min(Math.ceil(ms), SUBAGENT_RETRY_MAX_MS)
+	}
+	const secRaw = readHeader("retry-after")
+	if (secRaw) {
+		const sec = Number(secRaw)
+		if (Number.isFinite(sec) && sec > 0) {
+			return Math.min(Math.ceil(sec * 1000), SUBAGENT_RETRY_MAX_MS)
+		}
+	}
+	return undefined
+}
+
+async function sleepWithAbort(ms: number, signal: AbortSignal): Promise<void> {
+	if (ms <= 0 || signal.aborted) {
+		return
+	}
+	await new Promise<void>((resolve) => {
+		const onAbort = () => {
+			clearTimeout(timer)
+			resolve()
+		}
+		const timer = setTimeout(() => {
+			signal.removeEventListener("abort", onAbort)
+			resolve()
+		}, ms)
+		signal.addEventListener("abort", onAbort, { once: true })
+	})
+}
+
+async function consumeModelTurnOnce(
 	api: ApiHandler,
 	systemPrompt: string,
 	messages: Anthropic.MessageParam[],
@@ -886,20 +959,68 @@ async function consumeModelTurn(
 	reasoningDetails?: unknown[]
 	toolCalls: ToolUse[]
 }> {
+	const { firstChunkMs, chunkIdleMs } = getSubagentStreamTimeouts()
 	const stream = api.createMessage(systemPrompt, messages, {
 		taskId,
 		mode,
 		tools,
 		parallelToolCalls: true,
 		abortSignal,
+		timeoutMs: firstChunkMs,
 		...(reasoningEffort ? { reasoningEffort } : {}),
 	})
+
+	const iterator = (stream as AsyncIterable<ApiStreamChunk>)[Symbol.asyncIterator]()
+	const closeIterator = () => {
+		try {
+			void Promise.resolve(iterator.return?.(undefined)).catch(() => {})
+		} catch {
+			// Closing a stalled iterator must not mask the primary error.
+		}
+	}
+	const nextChunk = (timeoutMs: number) => {
+		const pending = iterator.next()
+		void pending.catch(() => {})
+		return new Promise<IteratorResult<ApiStreamChunk>>((resolve, reject) => {
+			let settled = false
+			const cleanup = () => {
+				clearTimeout(timer)
+				abortSignal.removeEventListener("abort", onAbort)
+			}
+			const finishResolve = (val: IteratorResult<ApiStreamChunk>) => {
+				if (settled) return
+				settled = true
+				cleanup()
+				resolve(val)
+			}
+			const finishReject = (err: unknown) => {
+				if (settled) return
+				settled = true
+				cleanup()
+				reject(err)
+			}
+			const onAbort = () => {
+				queueMicrotask(() => finishReject(abortSignal.reason ?? new Error("Subagent aborted")))
+			}
+			const timer = setTimeout(() => {
+				closeIterator()
+				finishReject(createTimeoutError(api.getModel().id))
+			}, timeoutMs)
+			pending.then(finishResolve, finishReject)
+			if (abortSignal.aborted) {
+				onAbort()
+			} else {
+				abortSignal.addEventListener("abort", onAbort, { once: true })
+			}
+		})
+	}
 
 	const parserScope = NativeToolCallParser.createScope()
 	const toolCalls: ToolUse[] = []
 	const startedKeys = new Set<string>()
 	let assistantText = ""
 	let reasoningText = ""
+	let hasEmittedChunk = false
 
 	const handleStreamEvent = (event: { type: string; id: string; name?: string; delta?: string }) => {
 		if (event.type === "tool_call_start" && event.name) {
@@ -936,11 +1057,14 @@ async function consumeModelTurn(
 	}
 
 	try {
-		for await (const chunk of stream as AsyncIterable<ApiStreamChunk>) {
-			if (abortSignal.aborted) {
+		while (true) {
+			const step = await nextChunk(hasEmittedChunk ? chunkIdleMs : firstChunkMs)
+			if (step.done || abortSignal.aborted) {
 				break
 			}
+			const chunk = step.value
 			if (!chunk) continue
+			hasEmittedChunk = true
 
 			if (chunk.type === "reasoning") {
 				reasoningText += chunk.text
@@ -978,6 +1102,12 @@ async function consumeModelTurn(
 		for (const evt of NativeToolCallParser.finalizeRawChunks(parserScope)) {
 			handleStreamEvent(evt)
 		}
+	} catch (error) {
+		closeIterator()
+		if (hasEmittedChunk) {
+			Object.assign(error instanceof Error ? error : {}, { __subagentHasEmittedChunk: true })
+		}
+		throw error
 	} finally {
 		NativeToolCallParser.clearRawChunkState(parserScope)
 		NativeToolCallParser.clearAllStreamingToolCalls(parserScope)
@@ -988,6 +1118,61 @@ async function consumeModelTurn(
 	).getReasoningDetails?.()
 
 	return { assistantText, reasoningText, reasoningDetails, toolCalls }
+}
+
+async function consumeModelTurn(
+	api: ApiHandler,
+	systemPrompt: string,
+	messages: Anthropic.MessageParam[],
+	tools: OpenAI.Chat.ChatCompletionTool[],
+	taskId: string,
+	mode: string,
+	abortSignal: AbortSignal,
+	reasoningEffort?: ReasoningEffortExtended,
+): Promise<{
+	assistantText: string
+	reasoningText: string
+	reasoningDetails?: unknown[]
+	toolCalls: ToolUse[]
+}> {
+	let lastError: unknown
+	for (let attempt = 0; attempt <= SUBAGENT_MAX_TRANSIENT_RETRIES; attempt++) {
+		try {
+			return await consumeModelTurnOnce(
+				api,
+				systemPrompt,
+				messages,
+				tools,
+				taskId,
+				mode,
+				abortSignal,
+				reasoningEffort,
+			)
+		} catch (error) {
+			lastError = error
+			const hasEmitted = Boolean(
+				error &&
+				typeof error === "object" &&
+				(error as { __subagentHasEmittedChunk?: boolean }).__subagentHasEmittedChunk,
+			)
+			if (
+				attempt >= SUBAGENT_MAX_TRANSIENT_RETRIES ||
+				abortSignal.aborted ||
+				hasEmitted ||
+				isNonRetryableApiError(error)
+			) {
+				throw error
+			}
+			const delayMs =
+				getRetryAfterDelayMs(error) ??
+				Math.min(SUBAGENT_RETRY_BASE_MS * Math.pow(2, attempt), SUBAGENT_RETRY_MAX_MS)
+			await sleepWithAbort(delayMs, abortSignal)
+			if (abortSignal.aborted) {
+				throw error
+			}
+		}
+	}
+	throw lastError
 }
 
 async function runSubagentLoop(params: {
@@ -1067,19 +1252,19 @@ async function runSubagentLoop(params: {
 
 			stateEntry.turns += 1
 			onProgress()
-			trimSubagentConversation(conversation)
+			const prunedConversation = trimSubagentConversation(conversation)
 
 			const turnReasoningEffort = resolveAdaptiveReasoningEffort({
 				apiConfiguration: apiConfig,
 				modelInfo,
 				mode: effectiveMode,
-				messages: conversation,
+				messages: prunedConversation,
 			})
 
 			const { assistantText, reasoningText, reasoningDetails, toolCalls } = await consumeModelTurn(
 				api,
 				systemPrompt,
-				conversation,
+				prunedConversation,
 				tools,
 				`${parentTask.taskId}:${stateEntry.id}`,
 				effectiveMode,
@@ -1508,7 +1693,11 @@ export async function pruneOrphanedSubagentWorktrees(cwd: string): Promise<{ rem
 		}
 		for (const wt of worktrees) {
 			const p = wt.path
-			if (!p || active.has(p) || !path.basename(p).startsWith("zoo-subagents-")) {
+			// Worktrees are created as <tmpdir>/zoo-subagents/<subagentId> (see
+			// prepareSubagentWorkspace), so the marker is the PARENT directory
+			// name — checking a "zoo-subagents-" basename prefix never matched
+			// and made this sweep a no-op in practice.
+			if (!p || active.has(p) || path.basename(path.dirname(p)) !== "zoo-subagents") {
 				continue
 			}
 			const gone = await worktreeService.deleteWorktree(gitRoot, p, true).catch(() => null)

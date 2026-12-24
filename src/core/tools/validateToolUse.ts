@@ -57,7 +57,12 @@ export function validateToolUse(
 		rename_symbol: ["path"],
 		notebook_edit: ["path"],
 	}
-	const pathParams = PATH_PARAM_TOOLS[toolName]
+	// Aliases (write_file, search_and_replace, ...) are canonicalized by the
+	// parser on the normal path, but validateToolUse is also called with the
+	// raw model-supplied name in places — resolve through the same alias map
+	// so the guard cannot be bypassed by using an alias.
+	const canonicalToolName = TOOL_ALIASES[toolName] ?? toolName
+	const pathParams = PATH_PARAM_TOOLS[canonicalToolName]
 	if (pathParams && toolParams) {
 		for (const paramName of pathParams) {
 			const value = toolParams[paramName]

@@ -7218,7 +7218,7 @@ describe("Cline", () => {
 					})
 
 					let returnCalled = false
-					const createMessageSpy = vi.fn((_systemPrompt, _messages, metadata) => {
+					const createMessageSpy = vi.fn((_systemPrompt, _messages, _metadata) => {
 						let callCount = 0
 						return {
 							[Symbol.asyncIterator]() {
@@ -7265,6 +7265,83 @@ describe("Cline", () => {
 					expect(error).toBeInstanceOf(Error)
 					expect((error as Error).name).toBe("TimeoutError")
 					expect(returnCalled).toBe(true)
+				})
+
+				it("pre-attaches deferred specialist tools from explicit prompt intent and preserves routing base config", async () => {
+					const sessionConfig: ProviderSettings = {
+						...mockApiConfig,
+						apiProvider: providerIdentifiers.openaiNative,
+						apiModelId: "gpt-5",
+					}
+					const globalStateConfig: ProviderSettings = {
+						...mockApiConfig,
+						apiProvider: providerIdentifiers.anthropic,
+						apiModelId: "claude-sonnet-4",
+						modelRoutingCheapModelId: "claude-haiku",
+					}
+					const task = new Task({
+						provider: mockProvider,
+						apiConfiguration: sessionConfig,
+						task: "test task",
+						startTask: false,
+					})
+					vi.spyOn(getTaskTestAccess(task), "getSystemPrompt").mockResolvedValue("mock system prompt")
+					vi.spyOn(task.api, "getModel").mockReturnValue({
+						id: "gpt-5",
+						info: {
+							supportsImages: false,
+							supportsPromptCache: true,
+							contextWindow: 200000,
+							maxTokens: 4096,
+						} as ModelInfo,
+					})
+
+					const providerState = await mockProvider.getState()
+					vi.spyOn(mockProvider, "getState").mockResolvedValue({
+						...providerState,
+						apiConfiguration: globalStateConfig,
+						autoApprovalEnabled: true,
+						requestDelaySeconds: 0,
+					})
+
+					const createMessageSpy = vi.fn().mockImplementation(() => {
+						return (async function* () {
+							yield { type: "text", text: "ok" }
+						})()
+					})
+					vi.spyOn(task.api, "createMessage").mockImplementation(createMessageSpy)
+
+					task.apiConversationHistory = [
+						{
+							role: "user" as const,
+							content: [
+								{
+									type: "text" as const,
+									text: "Check https://example.com/docs, inspect git diff, and inspect notebook.ipynb",
+								},
+							],
+							ts: Date.now(),
+						},
+					]
+
+					const streamIterator = task.attemptApiRequest(0)
+					await expect(streamIterator.next()).resolves.toMatchObject({
+						done: false,
+						value: { type: "text", text: "ok" },
+					})
+
+					// Session config must not be overwritten by globalStateConfig's modelRouting settings.
+					expect(task.apiConfiguration.apiProvider).toBe(providerIdentifiers.openaiNative)
+					expect(task.apiConfiguration.apiModelId).toBe("gpt-5")
+
+					const sentToolNames = (
+						(createMessageSpy.mock.calls[0]?.[2]?.tools ?? []) as Array<{ function?: { name?: string } }>
+					).map((t) => t.function?.name)
+					expect(sentToolNames).toContain("fetch_url")
+					expect(sentToolNames).toContain("git_inspect")
+					expect(sentToolNames).toContain("notebook_edit")
+					expect(sentToolNames).not.toContain("edit")
+					expect(sentToolNames).not.toContain("search_replace")
 				})
 
 				it("should use the same AbortController signal as currentRequestAbortController", async () => {

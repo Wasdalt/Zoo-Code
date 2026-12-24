@@ -19,7 +19,7 @@ export interface AutoReasoningInput {
 const DEEP_MODES = new Set(["architect", "debug", "orchestrator"])
 
 const COMPLEX_TASK_RE =
-	/(?:^|[^\p{L}\p{N}_])(plan[\p{L}\p{N}_]*|architect[\p{L}\p{N}_]*|design|debug[\p{L}\p{N}_]*|diagnos[\p{L}\p{N}_]*|investigat[\p{L}\p{N}_]*|refactor[\p{L}\p{N}_]*|optimi[sz][\p{L}\p{N}_]*|migrat[\p{L}\p{N}_]*|security|subagent[\p{L}\p{N}_]*|race\s+condition|memory\s+leak|stack\s*trace|why\s+(?:does|is|are|did)|почин[\p{L}\p{N}_]*|баг[\p{L}\p{N}_]*|ошибк[\p{L}\p{N}_]*|план[\p{L}\p{N}_]*|архитектур[\p{L}\p{N}_]*|спроект[\p{L}\p{N}_]*|дебаг[\p{L}\p{N}_]*|отлад[\p{L}\p{N}_]*|разобра[\p{L}\p{N}_]*|разбер[\p{L}\p{N}_]*|почему|оптимиз[\p{L}\p{N}_]*|рефактор[\p{L}\p{N}_]*|миграц[\p{L}\p{N}_]*|падает|зависа[\p{L}\p{N}_]*|утечк[\p{L}\p{N}_]*)(?=$|[^\p{L}\p{N}_])/iu
+	/(?:^|[^\p{L}\p{N}_])(plan[\p{L}\p{N}_]*|architect[\p{L}\p{N}_]*|design|debug[\p{L}\p{N}_]*|diagnos[\p{L}\p{N}_]*|investigat[\p{L}\p{N}_]*|refactor[\p{L}\p{N}_]*|optimi[sz][\p{L}\p{N}_]*|migrat[\p{L}\p{N}_]*|audit[\p{L}\p{N}_]*|review[\p{L}\p{N}_]*|analy[sz][\p{L}\p{N}_]*|compar[ei][\p{L}\p{N}_]*|bottleneck[\p{L}\p{N}_]*|deadlock[\p{L}\p{N}_]*|concurren[\p{L}\p{N}_]*|async|timeout[\p{L}\p{N}_]*|cache|sql|auth[\p{L}\p{N}_]*|security|subagent[\p{L}\p{N}_]*|root\s+cause|trade-?off|end-to-end|race\s+condition|memory\s+leak|stack\s*trace|why\s+(?:does|is|are|was|were|did|do|not|can't|won't|wouldn't)|почин[\p{L}\p{N}_]*|баг[\p{L}\p{N}_]*|ошибк[\p{L}\p{N}_]*|план[\p{L}\p{N}_]*|архитектур[\p{L}\p{N}_]*|спроект[\p{L}\p{N}_]*|дебаг[\p{L}\p{N}_]*|отлад[\p{L}\p{N}_]*|разобра[\p{L}\p{N}_]*|разбер[\p{L}\p{N}_]*|почему|оптимиз[\p{L}\p{N}_]*|рефактор[\p{L}\p{N}_]*|миграц[\p{L}\p{N}_]*|падает|зависа[\p{L}\p{N}_]*|утеч[\p{L}\p{N}_]*|аудит[\p{L}\p{N}_]*|ревью|проанализ[\p{L}\p{N}_]*|анализ[\p{L}\p{N}_]*|сравн[\p{L}\p{N}_]*|гонк[\p{L}\p{N}_]*|дедлок[\p{L}\p{N}_]*|асинхрон[\p{L}\p{N}_]*|таймаут[\p{L}\p{N}_]*|к[эе]ш[\p{L}\p{N}_]*|авторизац[\p{L}\p{N}_]*|безопасн[\p{L}\p{N}_]*|тормоз[\p{L}\p{N}_]*|глюч[\p{L}\p{N}_]*|лага[\p{L}\p{N}_]*|ускор[\p{L}\p{N}_]*|улучш[\p{L}\p{N}_]*|передел[\p{L}\p{N}_]*|исправ[\p{L}\p{N}_]*|сломал[\p{L}\p{N}_]*|не\s+работа[\p{L}\p{N}_]*|узк[\p{L}\p{N}_]*\s+мест[\p{L}\p{N}_]*)(?=$|[^\p{L}\p{N}_])/iu
 
 const TOOL_ERROR_RE =
 	/(?:"status"\s*:\s*"error"|The tool execution failed|HTTP Status:\s*[45]\d\d|exit\s+code\s*:?\s*[1-9]\d*|Command failed|Traceback \(most recent call last\):|^Error\s+executing\b)/im
@@ -125,6 +125,23 @@ function clampAdaptiveLevel(
 }
 
 /**
+ * Extracts the cleaned human text of the latest non-tool_result user message,
+ * stripping injected wrapper tags (`<environment_details>`, etc.) and attachment blocks.
+ */
+export function extractLatestUserPromptText(messages: Anthropic.Messages.MessageParam[]): {
+	index: number
+	text: string
+} {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const msg = messages[i]
+		if (msg.role === "user" && !hasToolResultBlocks(msg.content)) {
+			return { index: i, text: extractMessageText(msg.content) }
+		}
+	}
+	return { index: -1, text: "" }
+}
+
+/**
  * Resolves an automatic `reasoning_effort` (`"low"` vs `"high"`) when the user
  * left reasoning on `Auto` — no explicit effort stored and reasoning not turned off.
  * Explicit user overrides return `undefined` so provider/profile settings always
@@ -156,16 +173,7 @@ export function resolveAdaptiveReasoningEffort({
 	}
 
 	// Scan only the active user turn (from the last human-authored user message onward).
-	let lastUserPromptIndex = -1
-	let promptText = ""
-	for (let i = messages.length - 1; i >= 0; i--) {
-		const msg = messages[i]
-		if (msg.role === "user" && !hasToolResultBlocks(msg.content)) {
-			lastUserPromptIndex = i
-			promptText = extractMessageText(msg.content)
-			break
-		}
-	}
+	const { index: lastUserPromptIndex, text: promptText } = extractLatestUserPromptText(messages)
 
 	let toolTurnsInCurrentTurn = 0
 	let sawToolError = false
@@ -190,12 +198,12 @@ export function resolveAdaptiveReasoningEffort({
 		sawToolError ||
 		isRetryPrompt ||
 		COMPLEX_TASK_RE.test(promptText) ||
-		toolTurnsInCurrentTurn >= 28 ||
+		toolTurnsInCurrentTurn >= 20 ||
 		promptText.length >= 600 ||
 		nonEmptyLines >= 8
 	) {
 		target = "high"
-	} else if (toolTurnsInCurrentTurn >= 16 || promptText.length >= 260 || nonEmptyLines >= 4 || hasCodeFence) {
+	} else if (toolTurnsInCurrentTurn >= 12 || promptText.length >= 260 || nonEmptyLines >= 4 || hasCodeFence) {
 		target = "medium"
 	}
 

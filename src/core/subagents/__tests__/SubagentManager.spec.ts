@@ -567,4 +567,64 @@ describe("SubagentManager safety, isolation, and parallel runner", () => {
 			await fsPromises.rm(tmpDir, { recursive: true, force: true })
 		}
 	})
+
+	it("retries once on a transient 429 error before any chunk is streamed", async () => {
+		let attempts = 0
+		const createMessageMock = vi.fn().mockImplementation(() => {
+			attempts++
+			if (attempts === 1) {
+				const err = Object.assign(new Error("Rate limited"), {
+					status: 429,
+					headers: { "retry-after-ms": "5" },
+				})
+				return {
+					[Symbol.asyncIterator]() {
+						return this
+					},
+					next: () => Promise.reject(err),
+				}
+			}
+			return (async function* () {
+				yield { type: "text", text: "Recovered after retry." }
+			})()
+		})
+
+		mockBuildApiHandler.mockReturnValue({
+			getModel: () => ({ id: "deepseek-v4.1-flash", info: { contextWindow: 128_000, supportsImages: false } }),
+			createMessage: createMessageMock,
+		})
+
+		const fakeProvider = {
+			getState: vi.fn().mockResolvedValue({
+				apiConfiguration: { apiProvider: providerIdentifiers.commandCode },
+			}),
+			getMcpHub: vi.fn().mockReturnValue(undefined),
+			context: undefined,
+		} as unknown as ClineProvider
+
+		const parentTask = {
+			taskId: "parent-retry",
+			cwd: process.cwd(),
+			abort: false,
+			abandoned: false,
+			providerRef: new WeakRef(fakeProvider),
+			apiConfiguration: { apiProvider: providerIdentifiers.commandCode },
+			registerSubagentAbortController: vi.fn(),
+			unregisterSubagentAbortController: vi.fn(),
+			userInputContent: vi.fn(),
+		} as unknown as Task
+
+		try {
+			const states = await runParallelSubagents({
+				briefs: [{ role: "RetryTester", access: "read_only", prompt: "Inspect status" }],
+				parentTask,
+				maxTurns: 2,
+			})
+			expect(attempts).toBe(2)
+			expect(states[0].status).toBe("completed")
+			expect(states[0].summary).toContain("Recovered after retry.")
+		} finally {
+			mockBuildApiHandler.mockReset()
+		}
+	})
 })

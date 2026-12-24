@@ -70,7 +70,7 @@ import { ApiHandler, ApiHandlerCreateMessageMetadata, buildApiHandler } from "..
 import { disposeApiHandler } from "../../api/dispose-api-handler"
 import { ApiStream, GroundingSource } from "../../api/transform/stream"
 import { maybeRemoveImageBlocks } from "../../api/transform/image-cleaning"
-import { resolveAdaptiveReasoningEffort } from "../../api/transform/auto-reasoning"
+import { resolveAdaptiveReasoningEffort, extractLatestUserPromptText } from "../../api/transform/auto-reasoning"
 import { classifyModelTier, isModelRoutingEnabled, resolveRoutedModelConfig } from "../../api/transform/model-routing"
 import { OutputTokenLimitError } from "../../api/providers/utils/output-token-limit-error"
 
@@ -170,7 +170,7 @@ import { prepareApiConversationMessage } from "./apiConversationHistory"
 import { waitForThoughtSignatureDrain } from "./thoughtSignatureDrain"
 import { createTimeoutError, detachOnAbort } from "../../api/providers/utils/abort-signal"
 import { isNonRetryableApiError } from "../../api/providers/utils/error-handler"
-import { getApiRequestTimeout } from "../../api/providers/utils/timeout-config"
+import { getApiRequestTimeout, getStreamChunkIdleTimeout } from "../../api/providers/utils/timeout-config"
 import { shouldAddUserMessageToHistory } from "./messageCounting"
 import { type TaskExecutionContext } from "./providerHandoff"
 import {
@@ -508,6 +508,9 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	private activeApiWork = 0
 	/** Handlers replaced during in-flight work; disposed when that work settles, or with the task. */
 	private retiredApis = new Set<ApiHandler>()
+	/** Un-routed base configuration for this session so per-turn model routing preserves session isolation. */
+	private routingBaseApiConfiguration?: ProviderSettings
+	private lastPreattachedPromptText?: string
 	private rateLimitClock: RateLimitClock
 	/** MCP hub wait is a one-time startup cost; don't re-block every turn while it connects. */
 	private hasWaitedForMcp = false
@@ -886,6 +889,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		})
 
 		this.apiConfiguration = handoffExecutionContext?.apiConfiguration ?? apiConfiguration
+		this.routingBaseApiConfiguration = this.apiConfiguration
 		this.api = buildApiHandler(this.apiConfiguration)
 		this.rateLimitClock = rateLimitClock ?? createRateLimitClock()
 		this.autoApprovalHandler = new AutoApprovalHandler()
@@ -2900,13 +2904,19 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	 *
 	 * @param newApiConfiguration - The new API configuration to use
 	 */
-	public updateApiConfiguration(newApiConfiguration: ProviderSettings): void {
+	public updateApiConfiguration(
+		newApiConfiguration: ProviderSettings,
+		options?: { isRoutedOverride?: boolean },
+	): void {
 		// Update the configuration and rebuild the API handler. Handlers such as
 		// VS Code LM / GitHub Copilot own host listeners, so the old one is
 		// released — immediately when idle, or when the last request, retry,
 		// background drain, or condense that leased it settles.
 		const previousApi = this.api
 		this.apiConfiguration = newApiConfiguration
+		if (!options?.isRoutedOverride) {
+			this.routingBaseApiConfiguration = newApiConfiguration
+		}
 		this.api = buildApiHandler(this.apiConfiguration)
 		this.retireApi(previousApi)
 
@@ -3543,6 +3553,48 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		}
 
 		return matches
+	}
+
+	/**
+	 * Pre-attaches unambiguous deferred specialist tools when the latest human
+	 * prompt explicitly calls for them (URL fetch, web search, git inspection,
+	 * Jupyter notebooks, symbol rename), avoiding a wasted `load_tools` turn.
+	 * Duplicate edit aliases stay gated behind `FORCE_DEFERRED_BUILTIN_TOOL_NAMES`.
+	 */
+	private preattachDeferredToolsFromPrompt(messages: Anthropic.Messages.MessageParam[]): void {
+		const { text } = extractLatestUserPromptText(messages)
+		if (!text || text === this.lastPreattachedPromptText) {
+			return
+		}
+		this.lastPreattachedPromptText = text
+
+		if (/https?:\/\/[^\s<>"'`]+/i.test(text)) {
+			this.attachedBuiltinToolNames.add("fetch_url")
+		}
+		if (
+			/(?:^|[^\p{L}\p{N}_])(web\s+search|search\s+(?:the\s+)?web|google\s+(?:it|this|for)|найди\s+в\s+(?:сети|интернете|гугле)|поищи\s+в\s+(?:сети|интернете)|погугли)(?=$|[^\p{L}\p{N}_])/iu.test(
+				text,
+			)
+		) {
+			this.attachedBuiltinToolNames.add("web_search")
+		}
+		if (
+			/(?:^|[^\p{L}\p{N}_])(git\s+(?:log|diff|blame|status|show|branch|commit|stash|tag)|гит\s+(?:лог|дифф|блейм|статус|коммит)|истори[юя]\s+коммитов)(?=$|[^\p{L}\p{N}_])/iu.test(
+				text,
+			)
+		) {
+			this.attachedBuiltinToolNames.add("git_inspect")
+		}
+		if (/(?:\.ipynb\b|\bjupyter\b)/i.test(text)) {
+			this.attachedBuiltinToolNames.add("notebook_edit")
+		}
+		if (
+			/(?:^|[^\p{L}\p{N}_])(rename\s+(?:symbol|function|class|method|variable|interface|type)|переименуй\s+(?:символ|функцию|класс|метод|переменную))(?=$|[^\p{L}\p{N}_])/iu.test(
+				text,
+			)
+		) {
+			this.attachedBuiltinToolNames.add("rename_symbol")
+		}
 	}
 
 	/** Spec: McpLoadScope LoadNotCancelled. Take the generation before the first await. */
@@ -6400,7 +6452,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		// based on the latest ask. Disabled unless the profile sets a cheap
 		// tier; the strong tier always falls back to the profile model, so
 		// an explicit UI choice is never silently replaced.
-		const baseApiConfiguration = state?.apiConfiguration
+		const baseApiConfiguration = this.routingBaseApiConfiguration ?? this.apiConfiguration
 		if (baseApiConfiguration && isModelRoutingEnabled(baseApiConfiguration)) {
 			const tier = classifyModelTier({
 				messages: this.apiConversationHistory as unknown as Anthropic.Messages.MessageParam[],
@@ -6411,7 +6463,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			const targetApiConfiguration = resolveRoutedModelConfig(baseApiConfiguration, tier) ?? baseApiConfiguration
 			if (JSON.stringify(targetApiConfiguration) !== JSON.stringify(this.apiConfiguration)) {
 				this.cachedStreamingModel = undefined
-				this.updateApiConfiguration(targetApiConfiguration)
+				this.updateApiConfiguration(targetApiConfiguration, { isRoutedOverride: true })
 			}
 		}
 		const apiConfiguration = this.apiConfiguration
@@ -6696,6 +6748,10 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				throw new Error("Provider reference lost during tool building")
 			}
 
+			this.preattachDeferredToolsFromPrompt(
+				cleanConversationHistory as unknown as Anthropic.Messages.MessageParam[],
+			)
+
 			const toolsResult = await buildNativeToolsArrayWithRestrictions({
 				task: this,
 				mcpDynamicLoad: state,
@@ -6734,6 +6790,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		const abortSignal = this.currentRequestAbortController.signal
 
 		const apiRequestTimeoutMs = getApiRequestTimeout()
+		const streamChunkIdleTimeoutMs = getStreamChunkIdleTimeout(apiRequestTimeoutMs)
 		const metadata: ApiHandlerCreateMessageMetadata = {
 			mode: mode,
 			taskId: this.taskId,
@@ -6796,7 +6853,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				// Closing a broken provider iterator must not mask the real error.
 			}
 		}
-		const nextChunk = async () => {
+		const nextChunk = async (timeoutMs: number) => {
 			const pending = iterator.next()
 			// A late provider rejection after this race settled must not surface
 			// as an unhandled rejection.
@@ -6833,7 +6890,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				const timer = setTimeout(() => {
 					closeIterator()
 					finishReject(createTimeoutError(this.api.getModel().id))
-				}, apiRequestTimeoutMs)
+				}, timeoutMs)
 				// Subscribe before the aborted check: an already-rejected pending
 				// (signal aborted before nextChunk ran) enqueues its handler
 				// ahead of onUserAbort's deferred rejection.
@@ -6860,7 +6917,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			// Awaiting first chunk to see if it will throw an error.
 			this.isWaitingForFirstChunk = true
 
-			const firstChunk = await nextChunk()
+			const firstChunk = await nextChunk(apiRequestTimeoutMs)
 			// Retries after a first-chunk failure or an empty stream keep tolerance; it ends only on a real chunk.
 			if (!firstChunk.done && servedRefreshGeneration === this.instructionRefreshGeneration) {
 				this.pendingInstructionRefresh = false
@@ -6944,7 +7001,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		let streamSettled = false
 		try {
 			while (true) {
-				const chunk = await nextChunk()
+				const chunk = await nextChunk(streamChunkIdleTimeoutMs)
 				if (chunk.done) {
 					streamSettled = true
 					break
