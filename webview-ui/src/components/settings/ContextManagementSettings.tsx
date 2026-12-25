@@ -91,6 +91,7 @@ export const ContextManagementSettings = ({
 }: ContextManagementSettingsProps) => {
 	const { t } = useAppTranslation()
 	const [selectedThresholdProfile, setSelectedThresholdProfile] = React.useState<string>("default")
+	const [thresholdDraft, setThresholdDraft] = React.useState<string>("")
 
 	// Helper function to get the CONDENSE prompt value
 	const getCondensePromptValue = (): string => {
@@ -140,6 +141,14 @@ export const ContextManagementSettings = ({
 			setCachedStateField("profileThresholds", newThresholds)
 		}
 	}
+
+	// Keep the numeric input draft in sync with the stored value (slider drags,
+	// profile switches) without discarding intermediate keystrokes while typing.
+	const currentThresholdValue = getCurrentThresholdValue()
+	React.useEffect(() => {
+		setThresholdDraft(String(currentThresholdValue))
+	}, [currentThresholdValue, selectedThresholdProfile])
+
 	return (
 		<div className={cn("flex flex-col gap-2", className)} {...props}>
 			<SectionHeader description={t("settings:contextManagement.description")}>
@@ -576,17 +585,25 @@ export const ContextManagementSettings = ({
 										className="w-20 bg-vscode-input-background text-vscode-input-foreground border border-vscode-input-border px-2 py-1 rounded text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
 										min={10}
 										max={100}
-										value={getCurrentThresholdValue()}
+										value={thresholdDraft}
 										onChange={(e) => {
-											const newValue = parseInt(e.target.value, 10)
-											if (!isNaN(newValue) && newValue >= 10 && newValue <= 100) {
-												handleThresholdChange(newValue)
+											const raw = e.target.value
+											// Allow empty and partial input (e.g. "4") while typing.
+											if (raw === "" || /^\d{1,3}$/.test(raw)) {
+												setThresholdDraft(raw)
+												const parsed = parseInt(raw, 10)
+												if (!isNaN(parsed) && parsed >= 10 && parsed <= 100) {
+													handleThresholdChange(parsed)
+												}
 											}
 										}}
-										onBlur={(e) => {
-											const raw = parseInt(e.target.value, 10)
-											const clamped = isNaN(raw) ? getCurrentThresholdValue() : Math.min(100, Math.max(10, raw))
-											if (clamped !== getCurrentThresholdValue()) {
+										onBlur={() => {
+											const parsed = parseInt(thresholdDraft, 10)
+											const clamped = isNaN(parsed)
+												? currentThresholdValue
+												: Math.min(100, Math.max(10, parsed))
+											setThresholdDraft(String(clamped))
+											if (clamped !== currentThresholdValue) {
 												handleThresholdChange(clamped)
 											}
 										}}

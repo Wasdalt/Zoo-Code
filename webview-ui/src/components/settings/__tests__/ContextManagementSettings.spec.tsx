@@ -402,6 +402,25 @@ describe("ContextManagementSettings", () => {
 			expect(screen.getByText("%")).toBeInTheDocument()
 		})
 
+		it("lets the numeric threshold input accept multi-digit values while typing", () => {
+			const mockSetCachedStateField = vitest.fn()
+			render(
+				<ContextManagementSettings
+					{...autoCondenseProps}
+					setCachedStateField={mockSetCachedStateField}
+				/>,
+			)
+
+			const input = screen.getByTestId("condense-threshold-input")
+			// First digit of "40": must not be rejected while typing.
+			fireEvent.change(input, { target: { value: "4" } })
+			expect(input).toHaveValue(4)
+			// Second digit completes the value and commits it.
+			fireEvent.change(input, { target: { value: "40" } })
+			expect(input).toHaveValue(40)
+			expect(mockSetCachedStateField).toHaveBeenCalledWith("autoCondenseContextPercent", 40)
+		})
+
 		// Case 4: profileThresholds must buffer through cachedState, not persist before Save.
 		it("buffers profile threshold changes without persisting before Save", () => {
 			const mockSetCachedStateField = vitest.fn()
