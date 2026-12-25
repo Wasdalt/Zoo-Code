@@ -49,7 +49,7 @@ function SelectContent({
 			<SelectPrimitive.Content
 				data-slot="select-content"
 				className={cn(
-					"relative z-50 max-h-72 min-w-[8rem] overflow-hidden rounded-[10px] shadow-md",
+					"relative z-50 max-h-72 min-w-[8rem] overflow-hidden rounded-[10px] shadow-[0_12px_32px_rgba(0,0,0,0.45),0_2px_8px_rgba(0,0,0,0.35)]",
 					"bg-popover",
 					"border border-zoo-composer-menu-border",
 					"text-popover-foreground",

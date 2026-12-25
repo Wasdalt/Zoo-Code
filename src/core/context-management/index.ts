@@ -95,6 +95,26 @@ export type TruncationResult = {
  * @param {string} taskId - The task ID for the conversation, used for telemetry
  * @returns {TruncationResult} Object containing the tagged messages, truncation ID, and count of messages removed.
  */
+function apiMessageText(msg: ApiMessage): string {
+	const content: unknown = msg.content
+	if (typeof content === "string") return content
+	if (Array.isArray(content)) {
+		return content
+			.map((block) => {
+				if (block && typeof block === "object" && (block as { type?: unknown }).type === "text") {
+					const text = (block as { text?: unknown }).text
+					return typeof text === "string" ? text : ""
+				}
+				return ""
+			})
+			.join("\n")
+	}
+	return ""
+}
+
+const MAX_PRESERVED_CONSTRAINT_CHARS = 600
+const MAX_PRESERVED_CONSTRAINTS_TOTAL_CHARS = 1800
+
 export function truncateConversation(messages: ApiMessage[], fracToRemove: number, taskId: string): TruncationResult {
 	TelemetryService.instance.captureSlidingWindowTruncation(taskId)
 
@@ -155,9 +175,28 @@ export function truncateConversation(messages: ApiMessage[], fracToRemove: numbe
 
 	// Insert truncation marker at the actual boundary (between last truncated and first kept)
 	const firstKeptTs = messages[firstKeptVisibleIndex]?.ts ?? Date.now()
+	// Sliding-window truncation must not silently drop the user's standing
+	// instructions ("do not commit", "do not create helper scripts", ...).
+	// Carry the most recent user constraints from the hidden region into the
+	// marker so they survive in context after earlier turns are hidden.
+	const hiddenConstraints: string[] = []
+	let hiddenConstraintsChars = 0
+	for (const index of [...indicesToTruncate].sort((a, b) => b - a)) {
+		if (hiddenConstraints.length >= 3 || hiddenConstraintsChars >= MAX_PRESERVED_CONSTRAINTS_TOTAL_CHARS) break
+		const msg = messages[index]
+		if (!msg || msg.role !== "user" || msg.isTruncationMarker) continue
+		const text = apiMessageText(msg).trim()
+		if (!text) continue
+		const snippet = text.length > MAX_PRESERVED_CONSTRAINT_CHARS ? `${text.slice(0, MAX_PRESERVED_CONSTRAINT_CHARS)}…` : text
+		hiddenConstraints.unshift(snippet)
+		hiddenConstraintsChars += snippet.length
+	}
+
 	const truncationMarker: ApiMessage = {
 		role: "user",
-		content: `[Sliding window truncation: ${messagesToRemove} messages hidden to reduce context]`,
+		content: hiddenConstraints.length
+			? `[Sliding window truncation: ${messagesToRemove} messages hidden to reduce context]\n\nUser constraints from hidden messages (still in effect):\n${hiddenConstraints.map((c) => `- ${c}`).join("\n")}`
+			: `[Sliding window truncation: ${messagesToRemove} messages hidden to reduce context]`,
 		ts: firstKeptTs - 1,
 		isTruncationMarker: true,
 		truncationId,

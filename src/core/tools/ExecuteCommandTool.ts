@@ -141,7 +141,34 @@ export class ExecuteCommandTool extends BaseTool<"execute_command"> {
 				return
 			}
 
-			task.consecutiveMistakeCount = 0
+			// Do not reset consecutiveMistakeCount here: resetting before the
+			// command runs made repeated failing commands (e.g. a sandbox-blocked
+			// build) invisible to the too-many-mistakes escalation. The counter is
+			// reset only after a successful outcome (see recordCommandOutcome).
+			const recordCommandOutcome = (rejected: boolean, result: unknown) => {
+				if (rejected) return
+				const text = Array.isArray(result)
+					? result
+							.map((block) =>
+								block && typeof block === "object" && (block as { type?: unknown }).type === "text"
+									? String((block as { text?: unknown }).text ?? "")
+									: "",
+							)
+							.join("\n")
+					: String(result ?? "")
+				const exitMatch = text.match(/Exit code: (\d+)/)
+				const failed =
+					(exitMatch !== null && exitMatch[1] !== "0") ||
+					text.includes("terminated after exceeding") ||
+					text.includes("Exit code: <undefined") ||
+					text.includes("exit code is undefined")
+				if (failed) {
+					task.consecutiveMistakeCount++
+					task.recordToolError("execute_command")
+				} else {
+					task.consecutiveMistakeCount = 0
+				}
+			}
 
 			// Detect shell syntax errors (unterminated quotes, unclosed heredocs) before
 			// presenting the command for approval. Surfacing this as a tool error gives
@@ -376,7 +403,10 @@ export class ExecuteCommandTool extends BaseTool<"execute_command"> {
 			const freshSandbox = prepareSandboxedCommand(canonicalCommand, {
 				enabled: freshState?.terminalSandboxEnabled ?? DEFAULT_TERMINAL_SANDBOX_ENABLED,
 				allowNetwork: freshState?.terminalSandboxAllowNetwork ?? true,
-				writablePaths: freshState?.terminalSandboxWritablePaths,
+				// The task root stays writable even when the command cwd is a
+				// subdirectory (builds write to sibling build/cache dirs). Explicit
+				// user paths are merged in TerminalSandbox.extraWritablePaths.
+				writablePaths: [...(freshState?.terminalSandboxWritablePaths ?? []), task.cwd],
 				allowedHosts: freshState?.terminalSandboxAllowedHosts,
 				cwd: workingDirectory,
 			})
@@ -401,6 +431,7 @@ export class ExecuteCommandTool extends BaseTool<"execute_command"> {
 					markToolRejected(task, toolCallId)
 				}
 
+				recordCommandOutcome(rejected, result)
 				pushToolResult(result)
 			} catch (error: unknown) {
 				// Invalidate pending ask from first execution to prevent race condition
@@ -420,6 +451,7 @@ export class ExecuteCommandTool extends BaseTool<"execute_command"> {
 						markToolRejected(task, toolCallId)
 					}
 
+					recordCommandOutcome(rejected, result)
 					pushToolResult(result)
 				} else {
 					// Command was submitted but shell integration lost track of it — show warning.
@@ -437,6 +469,8 @@ export class ExecuteCommandTool extends BaseTool<"execute_command"> {
 
 			return
 		} catch (error) {
+			task.consecutiveMistakeCount++
+			task.recordToolError("execute_command")
 			await handleError("executing command", error as Error)
 			return
 		}

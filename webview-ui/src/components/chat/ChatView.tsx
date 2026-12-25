@@ -2266,7 +2266,7 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 					}}
 				/>
 			)}
-			<ChatSessionTabs tabs={sessionTabs} onNewTab={() => setShowRetiredProviderWarning(false)} />
+			<ChatSessionTabs tabs={sessionTabs} />
 			{task ? (
 				<>
 					<TaskHeader

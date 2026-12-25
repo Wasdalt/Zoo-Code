@@ -1,5 +1,5 @@
 import { memo, useContext, useEffect, useRef } from "react"
-import { AlertCircle, CheckCircle2, Circle, Clock, List, Plus, X } from "lucide-react"
+import { AlertCircle, CheckCircle2, Circle, Clock, List, X } from "lucide-react"
 import type { SessionTabInfo, SessionTabStatus } from "@roo-code/types"
 
 import { cn } from "@src/lib/utils"
@@ -12,7 +12,6 @@ import { StatusSpinner } from "./StatusSpinner"
 
 export interface ChatSessionTabsProps {
 	tabs: SessionTabInfo[]
-	onNewTab?: () => void
 	className?: string
 }
 
@@ -48,7 +47,7 @@ const StatusIndicator = ({ status }: { status: SessionTabStatus }) => {
 	}
 }
 
-export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionTabsProps) => {
+export const ChatSessionTabs = memo(({ tabs, className }: ChatSessionTabsProps) => {
 	const { t } = useAppTranslation()
 	const ext = useContext(ExtensionStateContext)
 	const activeTabRef = useRef<HTMLButtonElement | null>(null)
@@ -56,14 +55,13 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 
 	const sessionTabs = (tabs ?? []).filter((tab) => tab.status !== "draft")
 	const activeTaskTab = sessionTabs.find((tab) => tab.isActive)
-	const isNewSessionActive = !activeTaskTab
 
 	useEffect(() => {
 		const el = activeTabRef.current
 		if (el && typeof el.scrollIntoView === "function") {
 			el.scrollIntoView({ block: "nearest", inline: "nearest" })
 		}
-	}, [activeTaskTab?.taskId, isNewSessionActive, sessionTabs.length])
+	}, [activeTaskTab?.taskId, sessionTabs.length])
 
 	useEffect(() => {
 		const el = scrollContainerRef.current
@@ -99,12 +97,6 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 		vscode.postMessage({ type: "closeSessionTab", taskId })
 	}
 
-	const handleNewTab = () => {
-		ext?.switchSessionOptimistically?.(undefined)
-		onNewTab?.()
-		vscode.postMessage({ type: "newSessionTab" })
-	}
-
 	const handleOpenHistory = () => {
 		window.postMessage({ type: "action", action: "historyButtonClicked" }, "*")
 	}
@@ -118,25 +110,7 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 			<div
 				ref={scrollContainerRef}
 				data-testid="chat-session-tabs-scroller"
-				className="flex items-center gap-1.5 min-w-0 flex-1 overflow-x-auto scrollbar-hide [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-				<button
-					ref={isNewSessionActive ? activeTabRef : undefined}
-					type="button"
-					role="tab"
-					aria-selected={isNewSessionActive}
-					aria-label={t("chat:sessionTabs.newTabTooltip")}
-					data-testid="session-tab-new"
-					onClick={handleNewTab}
-					className={cn(
-						"inline-flex items-center gap-1.5 h-[30px] px-2.5 shrink-0 rounded-lg border text-[12px] leading-[1.35] transition-colors cursor-pointer focus:outline-none",
-						isNewSessionActive
-							? "bg-vscode-input-background text-vscode-foreground font-medium border-vscode-focusBorder/70 shadow-sm"
-							: "bg-vscode-foreground/[0.04] text-vscode-descriptionForeground border-vscode-panel-border/40 hover:bg-vscode-foreground/[0.08] hover:text-vscode-foreground hover:border-vscode-panel-border/70",
-					)}>
-					<Plus className="size-3.5 shrink-0 opacity-80" />
-					<span className="truncate py-0.5 leading-[1.35]">{t("chat:sessionTabs.newTabTitle")}</span>
-				</button>
-
+				className="flex items-center gap-1.5 min-w-0 flex-1 overflow-x-auto scrollbar-hide [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_right,transparent,black_14px,black_calc(100%-14px),transparent)] [-webkit-mask-image:linear-gradient(to_right,transparent,black_14px,black_calc(100%-14px),transparent)]">
 				{sessionTabs.map((tab) => {
 					const displayTitle = tab.title?.trim() || t("chat:sessionTabs.untitled")
 
@@ -147,7 +121,7 @@ export const ChatSessionTabs = memo(({ tabs, onNewTab, className }: ChatSessionT
 							className={cn(
 								"group relative flex items-center max-w-[190px] min-w-[84px] h-[30px] shrink-0 rounded-lg border transition-colors",
 								tab.isActive
-									? "bg-vscode-input-background text-vscode-foreground border-vscode-focusBorder/70 shadow-sm"
+									? "bg-vscode-input-background text-vscode-foreground border-vscode-focusBorder/70 shadow-[0_4px_14px_rgba(0,0,0,0.35),0_1px_4px_rgba(0,0,0,0.25)]"
 									: "bg-vscode-foreground/[0.04] text-vscode-descriptionForeground border-vscode-panel-border/40 hover:bg-vscode-foreground/[0.08] hover:text-vscode-foreground hover:border-vscode-panel-border/70",
 							)}>
 							<button

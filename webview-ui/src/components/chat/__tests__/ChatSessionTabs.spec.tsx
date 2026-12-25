@@ -40,12 +40,11 @@ describe("ChatSessionTabs", () => {
 		vi.clearAllMocks()
 	})
 
-	it("always renders New session tab active when no session tasks are open", () => {
+	it("does not render New session tab when no session tasks are open", () => {
 		render(<ChatSessionTabs tabs={[]} />)
 		expect(screen.getByTestId("chat-session-tabs")).toBeInTheDocument()
-		const newTab = screen.getByTestId("session-tab-new")
-		expect(newTab).toHaveAttribute("aria-selected", "true")
-		expect(screen.getByText("New session")).toBeInTheDocument()
+		expect(screen.queryByTestId("session-tab-new")).not.toBeInTheDocument()
+		expect(screen.queryByText("New session")).not.toBeInTheDocument()
 		expect(screen.getByTestId("session-tab-history")).toBeInTheDocument()
 	})
 
@@ -60,7 +59,7 @@ describe("ChatSessionTabs", () => {
 
 		render(<ChatSessionTabs tabs={tabs} />)
 
-		expect(screen.getByTestId("session-tab-new")).toHaveAttribute("aria-selected", "false")
+		expect(screen.queryByTestId("session-tab-new")).not.toBeInTheDocument()
 		expect(screen.getByTestId("session-tab-status-running")).toBeInTheDocument()
 		expect(screen.getByTestId("session-tab-status-waiting")).toBeInTheDocument()
 		expect(screen.getByTestId("session-tab-status-completed")).toBeInTheDocument()
@@ -73,16 +72,15 @@ describe("ChatSessionTabs", () => {
 		expect(screen.getByTestId("session-tab-unread-t2")).toBeInTheDocument()
 	})
 
-	it("posts switchSessionTab, closeSessionTab, newSessionTab, and historyButtonClicked messages", () => {
+	it("posts switchSessionTab, closeSessionTab, and historyButtonClicked messages", () => {
 		const mockPostMessage = vi.mocked(vscode.postMessage)
 		const winPostSpy = vi.spyOn(window, "postMessage")
-		const onNewTab = vi.fn()
 		const tabs: SessionTabInfo[] = [
 			{ taskId: "t1", title: "Session 1", status: "running", isActive: true },
 			{ taskId: "t2", title: "Session 2", status: "idle", isActive: false },
 		]
 
-		render(<ChatSessionTabs tabs={tabs} onNewTab={onNewTab} />)
+		render(<ChatSessionTabs tabs={tabs} />)
 
 		fireEvent.click(screen.getByTestId("session-tab-t2"))
 		expect(mockPostMessage).toHaveBeenCalledWith({ type: "switchSessionTab", taskId: "t2" })
@@ -94,9 +92,7 @@ describe("ChatSessionTabs", () => {
 		fireEvent(screen.getByTestId("session-tab-t1"), new MouseEvent("auxclick", { bubbles: true, button: 1 }))
 		expect(mockPostMessage).toHaveBeenCalledWith({ type: "closeSessionTab", taskId: "t1" })
 
-		fireEvent.click(screen.getByTestId("session-tab-new"))
-		expect(onNewTab).toHaveBeenCalledTimes(1)
-		expect(mockPostMessage).toHaveBeenCalledWith({ type: "newSessionTab" })
+		expect(screen.queryByTestId("session-tab-new")).not.toBeInTheDocument()
 
 		fireEvent.click(screen.getByTestId("session-tab-history"))
 		expect(winPostSpy).toHaveBeenCalledWith({ type: "action", action: "historyButtonClicked" }, "*")

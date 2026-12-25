@@ -16,6 +16,8 @@ export function countOpenTodos(todoList?: TodoItem[]): number {
 }
 
 export interface ReminderSectionOptions {
+	/** Consecutive tool mistakes in the current task; drives escalation guidance. */
+	consecutiveMistakeCount?: number
 	/** Whether `run_subagents` is attached/available for this request. */
 	hasRunSubagents?: boolean
 }
@@ -23,9 +25,21 @@ export interface ReminderSectionOptions {
 /**
  * Format the reminders section as a markdown block in English, with basic instructions.
  */
+function mistakeEscalationLines(options?: ReminderSectionOptions): string[] {
+	const count = options?.consecutiveMistakeCount ?? 0
+	if (count < 2) return []
+	return [
+		`ERROR ESCALATION: ${count} consecutive tool mistakes. Stop repeating the same failing approach. Diagnose the root cause from the latest error output, change strategy (different tool, subagent via \`run_subagents\` for an independent track, or a corrected command), and if the same error class repeats a third time, stop and report to the user with the exact error instead of retrying silently.`,
+		"",
+	]
+}
+
 export function formatReminderSection(todoList?: TodoItem[], options?: ReminderSectionOptions): string {
 	if (!todoList || todoList.length === 0) {
-		return "You have not created a todo list yet. Create one with `update_todo_list` if your task is complicated or involves multiple steps."
+		const escalation = mistakeEscalationLines(options)
+		return escalation.length
+			? `${escalation.join("\n")}You have not created a todo list yet. Create one with \`update_todo_list\` if your task is complicated or involves multiple steps.`
+			: "You have not created a todo list yet. Create one with `update_todo_list` if your task is complicated or involves multiple steps."
 	}
 	const statusMap: Record<TodoStatus, string> = {
 		pending: "Pending",
@@ -54,6 +68,8 @@ export function formatReminderSection(todoList?: TodoItem[], options?: ReminderS
 		"IMPORTANT: When task status changes, share a brief 1-2 sentence status update and call the `update_todo_list` tool to update your progress.",
 		"",
 	)
+
+	lines.push(...mistakeEscalationLines(options))
 
 	if (options?.hasRunSubagents && countOpenTodos(todoList) >= SUBAGENT_ROUTER_TODO_THRESHOLD) {
 		lines.push(

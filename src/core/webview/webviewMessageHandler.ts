@@ -2669,8 +2669,22 @@ export const webviewMessageHandler = async (
 					return false
 				}
 			})()
+			const isRequestedTask = message.taskId === undefined || message.taskId === task?.taskId
+			const matchingEdits = isRequestedTask
+				? collectMatchingFileEdits(task?.clineMessages, filePath, cwd, {
+						ts: message.messageTs,
+						messageId: message.messageId,
+					})
+				: []
+			const pendingBaselineContent = PendingChangesManager.getInstance().getBaselineContent(filePath)
+			// A file the current task actually edited (recorded edit or pending
+			// baseline) may legitimately live outside the open workspace folders
+			// (e.g. the window is on Desktop while the task works in ~/Project).
+			// Only paths with no such recorded edit stay workspace-bound.
+			const isRecordedTaskEdit = matchingEdits.length > 0 || pendingBaselineContent !== null
 			if (
 				!isInsideTaskCwd &&
+				!isRecordedTaskEdit &&
 				(isPathOutsideWorkspace(filePath) || (await isRealPathOutsideWorkspace(filePath)))
 			) {
 				void vscode.window.showErrorMessage(
@@ -2684,22 +2698,15 @@ export const webviewMessageHandler = async (
 			if (await openPendingNewFileDiffPreview(provider, filePath, cwd)) {
 				break
 			}
-			const isRequestedTask = message.taskId === undefined || message.taskId === task?.taskId
 			let originalContent =
 				isRequestedTask && typeof message.messageTs === "number"
 					? findOriginalContent(task?.clineMessages, { ts: message.messageTs, messageId: message.messageId })
 					: null
 			if (originalContent === null) {
-				originalContent = PendingChangesManager.getInstance().getBaselineContent(filePath)
+				originalContent = pendingBaselineContent
 			}
 			const fileName = path.basename(filePath)
 			const existsOnDisk = await fileExistsAtPath(filePath)
-			const matchingEdits = isRequestedTask
-				? collectMatchingFileEdits(task?.clineMessages, filePath, cwd, {
-						ts: message.messageTs,
-						messageId: message.messageId,
-					})
-				: []
 
 			let diskText: string | null = null
 			if (existsOnDisk) {

@@ -7,6 +7,7 @@ export const disabledChatControlClassName =
 export const chatMenuBoundsClassName =
 	"max-w-[calc(100vw-16px)] max-h-[var(--radix-popover-content-available-height,calc(100dvh-16px))] overflow-x-hidden overflow-y-auto overscroll-contain"
 
-export const chatMenuSurfaceClassName = "rounded-[10px] border-zoo-composer-menu-border shadow-md"
+export const chatMenuSurfaceClassName =
+	"rounded-[10px] border-zoo-composer-menu-border shadow-[0_12px_32px_rgba(0,0,0,0.45),0_2px_8px_rgba(0,0,0,0.35)]"
 
 export const chatTriggerTooltipClassName = "zoo-chat-trigger-tooltip max-w-[min(300px,calc(100vw-16px))]"

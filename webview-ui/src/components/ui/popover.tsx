@@ -20,7 +20,7 @@ const PopoverContent = React.forwardRef<
 			align={align}
 			sideOffset={sideOffset}
 			className={cn(
-				"z-50 w-72 rounded-[10px] p-4 shadow-md outline-none",
+				"z-50 w-72 rounded-[10px] p-4 shadow-[0_12px_32px_rgba(0,0,0,0.45),0_2px_8px_rgba(0,0,0,0.35)] outline-none",
 				"bg-popover",
 				"border border-zoo-composer-menu-border",
 				"text-popover-foreground",

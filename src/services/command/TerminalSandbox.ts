@@ -148,8 +148,10 @@ export function detectSandboxBackend(
 
 /**
  * Normalizes configured extra writable paths: absolute, resolved, de-duplicated, and
- * only those that exist as directories. They never override the read-only root bind
- * for sensitive paths (a user explicitly asked for them).
+ * only those that exist as directories. Explicitly configured paths are honored even
+ * when they are an ancestor of the command cwd (e.g. the task/workspace root when the
+ * command runs in a subdirectory and writes to sibling build dirs); descendants of the
+ * cwd are already covered by the cwd bind and are skipped as redundant.
  */
 function extraWritablePaths(opts: Required<Omit<TerminalSandboxOptions, "enabled">>, resolvedCwd: string): string[] {
 	const seen = new Set<string>()
@@ -158,7 +160,7 @@ function extraWritablePaths(opts: Required<Omit<TerminalSandboxOptions, "enabled
 		const trimmed = raw?.trim()
 		if (!trimmed) continue
 		const abs = path.resolve(trimmed)
-		if (seen.has(abs) || isSameOrAncestor(abs, resolvedCwd)) continue
+		if (seen.has(abs) || isSameOrAncestor(resolvedCwd, abs)) continue
 		if (!opts.isDir(abs)) continue
 		seen.add(abs)
 		result.push(abs)

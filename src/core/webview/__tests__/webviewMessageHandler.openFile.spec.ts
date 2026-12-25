@@ -610,6 +610,57 @@ describe("webviewMessageHandler - openFile markdown workspace containment", () =
 		}
 	})
 
+	it("opens a vscode.diff for a recorded task edit outside the open workspace", async () => {
+		const fsUtils = await import("../../../utils/fs")
+		vi.mocked(fsUtils.fileExistsAtPath).mockResolvedValue(true)
+
+		const tmpDir = await nodeFs.promises.mkdtemp(nodePath.join(os.tmpdir(), "zoo-diff-outside-"))
+		const targetFile = nodePath.join(tmpDir, "outside.ts")
+		await nodeFs.promises.writeFile(targetFile, "const a = 2\n", "utf-8")
+
+		const providerWithOutsideEdit = {
+			...mockProvider,
+			getCurrentTask: vi.fn().mockReturnValue({
+				taskId: "task-outside",
+				cwd: MOCK_CWD,
+				clineMessages: [
+					{
+						type: "ask",
+						ask: "tool",
+						ts: 300,
+						messageId: "msg-300",
+						isAnswered: true,
+						text: JSON.stringify({
+							tool: "appliedDiff",
+							path: targetFile,
+							diff: "--- a/outside.ts\n+++ b/outside.ts\n@@ -1,1 +1,1 @@\n-const a = 1\n+const a = 2\n",
+						}),
+					},
+				],
+			}),
+		} as unknown as ClineProvider
+
+		try {
+			await webviewMessageHandler(providerWithOutsideEdit, {
+				type: "openFileDiff",
+				text: targetFile,
+				messageTs: 300,
+				messageId: "msg-300",
+				taskId: "task-outside",
+			})
+
+			expect(vscode.window.showErrorMessage).not.toHaveBeenCalledWith(cannotAccessPathError(targetFile))
+			expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+				"vscode.diff",
+				expect.objectContaining({ query: Buffer.from("const a = 1\n", "utf-8").toString("base64") }),
+				expect.objectContaining({ fsPath: targetFile }),
+				"outside.ts (Diff)",
+			)
+		} finally {
+			await nodeFs.promises.rm(tmpDir, { recursive: true, force: true })
+		}
+	})
+
 	it("opens a highlighted vscode.diff using message patch when disk file was reverted back to originalContent", async () => {
 		const fsUtils = await import("../../../utils/fs")
 		vi.mocked(fsUtils.fileExistsAtPath).mockResolvedValue(true)

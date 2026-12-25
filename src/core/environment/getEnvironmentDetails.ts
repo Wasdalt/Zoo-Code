@@ -260,6 +260,7 @@ export async function getEnvironmentDetails(cline: Task, includeFileDetails: boo
 	const reminderSection = todoListEnabled
 		? formatReminderSection(cline.todoList, {
 				hasRunSubagents: cline.attachedBuiltinToolNames?.has("run_subagents") ?? false,
+				consecutiveMistakeCount: cline.consecutiveMistakeCount,
 			})
 		: ""
 	return `<environment_details>\n${details.trim()}\n${reminderSection}\n</environment_details>`
