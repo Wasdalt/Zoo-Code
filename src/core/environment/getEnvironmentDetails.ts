@@ -257,10 +257,14 @@ export async function getEnvironmentDetails(cline: Task, includeFileDetails: boo
 		state && typeof state.apiConfiguration?.todoListEnabled === "boolean"
 			? state.apiConfiguration.todoListEnabled
 			: true
+	const toolUsage = (cline as { toolUsage?: Record<string, { attempts?: number } | undefined> }).toolUsage ?? {}
+	const totalToolCalls = Object.values(toolUsage).reduce((sum, entry) => sum + (entry?.attempts ?? 0), 0)
 	const reminderSection = todoListEnabled
 		? formatReminderSection(cline.todoList, {
 				hasRunSubagents: cline.attachedBuiltinToolNames?.has("run_subagents") ?? false,
 				consecutiveMistakeCount: cline.consecutiveMistakeCount,
+				totalToolCalls,
+				runSubagentsCallCount: toolUsage.run_subagents?.attempts ?? 0,
 			})
 		: ""
 	return `<environment_details>\n${details.trim()}\n${reminderSection}\n</environment_details>`
