@@ -444,6 +444,19 @@ export async function manageContext({
 	})
 	const needsCompaction = forceReduce || prevContextTokens > allowedTokens || contextPercent >= effectiveThreshold
 
+	if (needsCompaction) {
+		console.info(
+			`[manageContext] compaction needed: tokens=${prevContextTokens} allowed=${allowedTokens} ` +
+				`percent=${contextPercent.toFixed(1)} threshold=${effectiveThreshold}% autoCondense=${autoCondenseContext} ` +
+				`forceReduce=${forceReduce} messages=${messages.length}`,
+		)
+		if (!autoCondenseContext) {
+			console.warn(
+				"[manageContext] autoCondenseContext is disabled; sliding-window truncation will be used without a summary",
+			)
+		}
+	}
+
 	// Summary-first policy: when auto-condensation is enabled and compaction is
 	// needed, try intelligent condensation first (with one retry on a smaller
 	// tail). Bare sliding-window truncation is only the last fallback and
@@ -524,6 +537,9 @@ export async function manageContext({
 			}
 		}
 
+		console.warn(
+			`[manageContext] truncation fallback: removed=${truncationResult.messagesRemoved} messages (summary not produced)`,
+		)
 		return {
 			messages: truncationResult.messages,
 			prevContextTokens,

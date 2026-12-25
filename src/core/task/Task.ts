@@ -789,7 +789,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 
 	// Message persistence is debounced: addToClineMessages runs on the hot
 	// streaming path, and saveClineMessages rewrites the whole history file.
-	private readonly MESSAGE_SAVE_DEBOUNCE_MS = 500
+	private readonly MESSAGE_SAVE_DEBOUNCE_MS = 1500
 	private debouncedSaveClineMessages: ReturnType<typeof debounce>
 
 	// Historical cloud sync tracking retained only to avoid task resume churn.
@@ -1005,10 +1005,11 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 					console.error("Failed to save Roo messages (debounced):", error)
 				}),
 			this.MESSAGE_SAVE_DEBOUNCE_MS,
-			// leading: the first message after an idle gap persists immediately
-			// (barrier paths such as condense/resume read metadata right after);
-			// bursts that follow within the window coalesce into one trailing write.
-			{ leading: true, trailing: true },
+			// Trailing-only: a leading write after every idle gap rewrote the
+			// whole (multi-MB) history file on nearly every streamed message.
+			// Barrier paths that need disk right away call .flush() explicitly.
+			// maxWait bounds data loss during a continuous stream.
+			{ leading: false, trailing: true, maxWait: 10000 },
 		)
 
 		onCreated?.(this)
@@ -2830,10 +2831,8 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			if (lastFollowUpIndex !== -1) {
 				// Mark this follow-up as answered
 				this.clineMessages[lastFollowUpIndex].isAnswered = true
-				// Save the updated messages
-				this.saveClineMessages().catch((error) => {
-					console.error("Failed to save answered follow-up state:", error)
-				})
+				// Persist trailing-debounced (barrier flush covers resume paths).
+				this.debouncedSaveClineMessages()
 			}
 		}
 
@@ -2848,9 +2847,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				void this.updateClineMessage(this.clineMessages[lastToolAskIndex]).catch((error) => {
 					console.error("[Task#handleWebviewAskResponse] updateClineMessage failed:", error)
 				})
-				this.saveClineMessages().catch((error) => {
-					console.error("Failed to save answered tool-ask state:", error)
-				})
+				this.debouncedSaveClineMessages()
 			}
 		}
 	}
@@ -3196,6 +3193,9 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				undefined /* progressStatus */,
 				{ isNonInteractive: true } /* options */,
 			)
+			// Barrier: the error bubble and selection metadata must be durable
+			// before callers read them back.
+			await this.debouncedSaveClineMessages?.flush()
 			return
 		}
 		if (summary) {
@@ -3220,6 +3220,9 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			{ isNonInteractive: true } /* options */,
 			contextCondense,
 		)
+		// Barrier: condensed history must be on disk before the next loop
+		// reads it back (trailing debounce alone leaves it pending).
+		await this.debouncedSaveClineMessages?.flush()
 
 		// Process any queued messages after condensing completes
 		this.processQueuedMessages()
@@ -4010,6 +4013,13 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 
 				return blocks
 			})
+
+			// Barrier: persist the rehydrated history before the loop appends
+			// new turns, so an abort right after resume does not lose it.
+			// Hydration deliberately queued no debounced write, so save directly
+			// (cancelling any pending trailing write first to avoid a duplicate).
+			this.debouncedSaveClineMessages?.cancel()
+			await this.saveClineMessages()
 
 			// Task resuming from history item.
 			await this.initiateTaskLoop(newUserContent)
@@ -5221,9 +5231,11 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 								cacheReadTokens = tokens.cacheRead
 								totalCost = tokens.total
 
-								// Update the API request message with the latest usage data
+								// Update the API request message with the latest usage data.
+								// Persist trailing-debounced: a full history rewrite on every
+								// token-usage update dominated long streaming turns.
 								updateApiReqMsg()
-								await this.saveClineMessages()
+								this.debouncedSaveClineMessages()
 
 								// Update the specific message in the webview
 								const apiReqMessage = this.clineMessages[messageIndex]
