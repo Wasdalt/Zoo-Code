@@ -21,6 +21,7 @@ vi.mock("@src/i18n/TranslationContext", () => ({
 				"chat:sessionTabs.newTabTitle": "New session",
 				"chat:sessionTabs.newTabTooltip": "Open a new session",
 				"chat:sessionTabs.historyTooltip": "History",
+				"chat:sessionTabs.moreTabs": "More tabs",
 				"chat:sessionTabs.untitled": "New task",
 				"chat:sessionTabs.unread": "Updated in background",
 				"chat:sessionTabs.statusRunning": "Running",
@@ -60,14 +61,14 @@ describe("ChatSessionTabs", () => {
 		render(<ChatSessionTabs tabs={tabs} />)
 
 		expect(screen.queryByTestId("session-tab-new")).not.toBeInTheDocument()
-		expect(screen.getByTestId("session-tab-status-running")).toBeInTheDocument()
-		expect(screen.getByTestId("session-tab-status-waiting")).toBeInTheDocument()
-		expect(screen.getByTestId("session-tab-status-completed")).toBeInTheDocument()
-		expect(screen.getByTestId("session-tab-status-error")).toBeInTheDocument()
-		expect(screen.getByText("Fix login")).toBeInTheDocument()
-		expect(screen.getByText("Refactor API")).toBeInTheDocument()
-		expect(screen.getByText("New task")).toBeInTheDocument()
-		expect(screen.getByText("Broken build")).toBeInTheDocument()
+		expect(screen.getAllByTestId("session-tab-status-running").length).toBeGreaterThan(0)
+		expect(screen.getAllByTestId("session-tab-status-waiting").length).toBeGreaterThan(0)
+		expect(screen.getAllByTestId("session-tab-status-completed").length).toBeGreaterThan(0)
+		expect(screen.getAllByTestId("session-tab-status-error").length).toBeGreaterThan(0)
+		expect(screen.getAllByText("Fix login").length).toBeGreaterThan(0)
+		expect(screen.getAllByText("Refactor API").length).toBeGreaterThan(0)
+		expect(screen.getAllByText("New task").length).toBeGreaterThan(0)
+		expect(screen.getAllByText("Broken build").length).toBeGreaterThan(0)
 		expect(screen.queryByTestId("session-tab-unread-t1")).not.toBeInTheDocument()
 		expect(screen.getByTestId("session-tab-unread-t2")).toBeInTheDocument()
 	})
@@ -113,7 +114,21 @@ describe("ChatSessionTabs", () => {
 		expect(screen.getByTestId("session-tab-t3")).toHaveAttribute("aria-selected", "false")
 	})
 
-	it("scrolls tabs horizontally on mouse wheel without rendering scrollbar or arrow buttons", () => {
+	it("collapses non-fitting tabs into overflow menu and keeps active tab visible", async () => {
+		const { act } = await import("@testing-library/react")
+		let roCallback: ((entries: { contentRect: { width: number } }[]) => void) | null = null
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				constructor(cb: (entries: { contentRect: { width: number } }[]) => void) {
+					roCallback = cb
+				}
+				observe() {}
+				unobserve() {}
+				disconnect() {}
+			},
+		)
+		const mockPostMessage = vi.mocked(vscode.postMessage)
 		const tabs: SessionTabInfo[] = Array.from({ length: 8 }, (_, idx) => ({
 			taskId: `t${idx}`,
 			title: `Session ${idx}`,
@@ -121,27 +136,30 @@ describe("ChatSessionTabs", () => {
 			isActive: idx === 0,
 		}))
 
-		render(<ChatSessionTabs tabs={tabs} />)
+		try {
+			render(<ChatSessionTabs tabs={tabs} />)
 
-		const scroller = screen.getByTestId("chat-session-tabs-scroller")
-		Object.defineProperty(scroller, "clientWidth", { configurable: true, value: 240 })
-		Object.defineProperty(scroller, "scrollWidth", { configurable: true, value: 760 })
-		let currentScrollLeft = 0
-		Object.defineProperty(scroller, "scrollLeft", {
-			configurable: true,
-			get: () => currentScrollLeft,
-			set: (v: number) => {
-				currentScrollLeft = Math.max(0, Math.min(520, v))
-			},
-		})
+			act(() => {
+				roCallback?.([{ contentRect: { width: 300 } }])
+			})
 
-		expect(screen.queryByTestId("session-tabs-scroll-left")).not.toBeInTheDocument()
-		expect(screen.queryByTestId("session-tabs-scroll-right")).not.toBeInTheDocument()
+			expect(screen.getByTestId("session-tab-overflow")).toBeInTheDocument()
+			expect(screen.getByTestId("session-tab-t0")).toBeInTheDocument()
+			expect(screen.getByTestId("session-tab-t1")).toBeInTheDocument()
+			expect(screen.queryByTestId("session-tab-t2")).not.toBeInTheDocument()
+			expect(screen.queryByTestId("chat-session-tabs-scroller")).not.toBeInTheDocument()
 
-		fireEvent.wheel(scroller, { deltaY: 120, deltaX: 0 })
-		expect(currentScrollLeft).toBe(120)
+			fireEvent.click(screen.getByTestId("session-tab-overflow"))
+			expect(await screen.findByTestId("session-tab-overflow-t5")).toBeInTheDocument()
 
-		fireEvent.wheel(scroller, { deltaY: 0, deltaX: -40 })
-		expect(currentScrollLeft).toBe(80)
+			fireEvent.click(screen.getByTestId("session-tab-overflow-t5"))
+			expect(mockPostMessage).toHaveBeenCalledWith({ type: "switchSessionTab", taskId: "t5" })
+
+			fireEvent.click(screen.getByTestId("session-tab-overflow"))
+			fireEvent.click(await screen.findByTestId("session-tab-overflow-close-t6"))
+			expect(mockPostMessage).toHaveBeenCalledWith({ type: "closeSessionTab", taskId: "t6" })
+		} finally {
+			vi.unstubAllGlobals()
+		}
 	})
 })

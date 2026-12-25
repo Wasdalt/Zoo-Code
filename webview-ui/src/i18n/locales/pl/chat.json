@@ -815,6 +815,7 @@
 		"newTabTitle": "New session",
 		"newTabTooltip": "Open a new session",
 		"historyTooltip": "History",
+		"moreTabs": "More tabs",
 		"untitled": "New task",
 		"closeTab": "Close {{title}}",
 		"unread": "Updated in background",

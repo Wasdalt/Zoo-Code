@@ -31,6 +31,7 @@
 		"newTabTitle": "Новая сессия",
 		"newTabTooltip": "Открыть новую сессию",
 		"historyTooltip": "История",
+		"moreTabs": "Ещё вкладки",
 		"untitled": "Новая задача",
 		"closeTab": "Закрыть {{title}}",
 		"unread": "Обновлено в фоне",

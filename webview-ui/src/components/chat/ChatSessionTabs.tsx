@@ -1,14 +1,19 @@
-import { memo, useContext, useEffect, useRef } from "react"
-import { AlertCircle, CheckCircle2, Circle, Clock, List, X } from "lucide-react"
+import { memo, useContext, useLayoutEffect, useRef, useState } from "react"
+import { AlertCircle, CheckCircle2, ChevronsRight, Circle, Clock, List, X } from "lucide-react"
 import type { SessionTabInfo, SessionTabStatus } from "@roo-code/types"
 
 import { cn } from "@src/lib/utils"
 import { useAppTranslation } from "@src/i18n/TranslationContext"
 import { ExtensionStateContext } from "@src/context/ExtensionStateContext"
 import { vscode } from "@src/utils/vscode"
+import { Popover, PopoverContent, PopoverTrigger } from "@src/components/ui/popover"
 
 import { enabledChatControlClassName } from "./chatControlStyles"
 import { StatusSpinner } from "./StatusSpinner"
+
+const SESSION_TAB_GAP = 6
+const SESSION_TAB_MIN_WIDTH = 84
+const OVERFLOW_TRIGGER_WIDTH = 36
 
 export interface ChatSessionTabsProps {
 	tabs: SessionTabInfo[]
@@ -50,42 +55,52 @@ const StatusIndicator = ({ status }: { status: SessionTabStatus }) => {
 export const ChatSessionTabs = memo(({ tabs, className }: ChatSessionTabsProps) => {
 	const { t } = useAppTranslation()
 	const ext = useContext(ExtensionStateContext)
-	const activeTabRef = useRef<HTMLButtonElement | null>(null)
-	const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+	const listRef = useRef<HTMLDivElement | null>(null)
+	const [containerWidth, setContainerWidth] = useState(0)
+	const [overflowOpen, setOverflowOpen] = useState(false)
 
 	const sessionTabs = (tabs ?? []).filter((tab) => tab.status !== "draft")
-	const activeTaskTab = sessionTabs.find((tab) => tab.isActive)
 
-	useEffect(() => {
-		const el = activeTabRef.current
-		if (el && typeof el.scrollIntoView === "function") {
-			el.scrollIntoView({ block: "nearest", inline: "nearest" })
-		}
-	}, [activeTaskTab?.taskId, sessionTabs.length])
-
-	useEffect(() => {
-		const el = scrollContainerRef.current
-		if (!el) {
+	useLayoutEffect(() => {
+		const el = listRef.current
+		if (!el || typeof ResizeObserver === "undefined") {
 			return
 		}
-
-		const onWheel = (event: WheelEvent) => {
-			if (el.scrollWidth <= el.clientWidth) {
-				return
-			}
-			const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX
-			if (delta === 0) {
-				return
-			}
-			event.preventDefault()
-			el.scrollLeft += delta
-		}
-
-		el.addEventListener("wheel", onWheel, { passive: false })
-		return () => {
-			el.removeEventListener("wheel", onWheel)
-		}
+		const observer = new ResizeObserver((entries) => {
+			const width = entries[0]?.contentRect.width ?? 0
+			setContainerWidth((prev) => (Math.abs(prev - width) > 0.5 ? width : prev))
+		})
+		observer.observe(el)
+		return () => observer.disconnect()
 	}, [])
+
+	const totalMinWidth =
+		sessionTabs.length * SESSION_TAB_MIN_WIDTH + Math.max(0, sessionTabs.length - 1) * SESSION_TAB_GAP
+
+	let visibleTabs = sessionTabs
+	let overflowTabs: SessionTabInfo[] = []
+
+	if (containerWidth > 0 && totalMinWidth > containerWidth && sessionTabs.length > 1) {
+		const availableWidth = Math.max(
+			SESSION_TAB_MIN_WIDTH,
+			containerWidth - OVERFLOW_TRIGGER_WIDTH - SESSION_TAB_GAP,
+		)
+		const fitCount = Math.max(
+			1,
+			Math.min(
+				sessionTabs.length - 1,
+				Math.floor((availableWidth + SESSION_TAB_GAP) / (SESSION_TAB_MIN_WIDTH + SESSION_TAB_GAP)),
+			),
+		)
+		const visibleIds = new Set(sessionTabs.slice(0, fitCount).map((tab) => tab.taskId))
+		const activeIndex = sessionTabs.findIndex((tab) => tab.isActive)
+		if (activeIndex >= fitCount) {
+			visibleIds.delete(sessionTabs[fitCount - 1].taskId)
+			visibleIds.add(sessionTabs[activeIndex].taskId)
+		}
+		visibleTabs = sessionTabs.filter((tab) => visibleIds.has(tab.taskId))
+		overflowTabs = sessionTabs.filter((tab) => !visibleIds.has(tab.taskId))
+	}
 
 	const handleSwitchTab = (taskId: string) => {
 		ext?.switchSessionOptimistically?.(taskId)
@@ -95,6 +110,11 @@ export const ChatSessionTabs = memo(({ tabs, className }: ChatSessionTabsProps) 
 	const handleCloseTab = (taskId: string) => {
 		ext?.closeSessionTabOptimistically?.(taskId)
 		vscode.postMessage({ type: "closeSessionTab", taskId })
+	}
+
+	const handleSelectOverflowTab = (taskId: string) => {
+		setOverflowOpen(false)
+		handleSwitchTab(taskId)
 	}
 
 	const handleOpenHistory = () => {
@@ -108,10 +128,10 @@ export const ChatSessionTabs = memo(({ tabs, className }: ChatSessionTabsProps) 
 			data-testid="chat-session-tabs"
 			className={cn("flex items-center gap-1.5 px-2.5 pt-2 pb-1 shrink-0 select-none", className)}>
 			<div
-				ref={scrollContainerRef}
-				data-testid="chat-session-tabs-scroller"
-				className="flex items-center gap-1.5 min-w-0 flex-1 overflow-x-auto scrollbar-hide [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_right,transparent,black_14px,black_calc(100%-14px),transparent)] [-webkit-mask-image:linear-gradient(to_right,transparent,black_14px,black_calc(100%-14px),transparent)]">
-				{sessionTabs.map((tab) => {
+				ref={listRef}
+				data-testid="chat-session-tabs-list"
+				className="relative flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+				{visibleTabs.map((tab) => {
 					const displayTitle = tab.title?.trim() || t("chat:sessionTabs.untitled")
 
 					return (
@@ -119,13 +139,12 @@ export const ChatSessionTabs = memo(({ tabs, className }: ChatSessionTabsProps) 
 							key={tab.taskId}
 							role="presentation"
 							className={cn(
-								"group relative flex items-center max-w-[190px] min-w-[84px] h-[30px] shrink-0 rounded-lg border transition-colors",
+								"group relative flex min-w-0 flex-1 items-center h-[30px] rounded-lg border transition-colors",
 								tab.isActive
 									? "bg-vscode-input-background text-vscode-foreground border-vscode-focusBorder/70 shadow-[0_4px_14px_rgba(0,0,0,0.35),0_1px_4px_rgba(0,0,0,0.25)]"
 									: "bg-vscode-foreground/[0.04] text-vscode-descriptionForeground border-vscode-panel-border/40 hover:bg-vscode-foreground/[0.08] hover:text-vscode-foreground hover:border-vscode-panel-border/70",
 							)}>
 							<button
-								ref={tab.isActive ? activeTabRef : undefined}
 								type="button"
 								role="tab"
 								aria-selected={tab.isActive}
@@ -137,6 +156,7 @@ export const ChatSessionTabs = memo(({ tabs, className }: ChatSessionTabsProps) 
 										handleCloseTab(tab.taskId)
 									}
 								}}
+								title={displayTitle}
 								className="flex items-center gap-1.5 min-w-0 flex-1 h-full pl-2.5 pr-6 text-[12px] leading-[1.35] text-left cursor-pointer focus:outline-none">
 								<StatusIndicator status={tab.status} />
 								<span className={cn("truncate py-0.5 leading-[1.35]", tab.isActive && "font-medium")}>
@@ -170,6 +190,63 @@ export const ChatSessionTabs = memo(({ tabs, className }: ChatSessionTabsProps) 
 					)
 				})}
 			</div>
+
+			{overflowTabs.length > 0 && (
+				<Popover open={overflowOpen} onOpenChange={setOverflowOpen}>
+					<PopoverTrigger asChild>
+						<button
+							type="button"
+							aria-label={t("chat:sessionTabs.moreTabs")}
+							data-testid="session-tab-overflow"
+							className={cn(
+								"flex items-center justify-center size-[30px] shrink-0 rounded-lg border border-vscode-panel-border/40 bg-vscode-foreground/[0.04] text-vscode-descriptionForeground hover:text-vscode-foreground transition-colors cursor-pointer",
+								enabledChatControlClassName,
+							)}>
+							<ChevronsRight className="size-3.5" />
+						</button>
+					</PopoverTrigger>
+					<PopoverContent
+						align="end"
+						sideOffset={6}
+						data-testid="session-tab-overflow-menu"
+						className="w-64 p-1.5">
+						<div className="max-h-[320px] overflow-y-auto">
+							{overflowTabs.map((tab) => {
+								const displayTitle = tab.title?.trim() || t("chat:sessionTabs.untitled")
+								return (
+									<div
+										key={tab.taskId}
+										className="flex items-center gap-1 rounded-lg hover:bg-vscode-toolbar-hoverBackground">
+										<button
+											type="button"
+											data-testid={`session-tab-overflow-${tab.taskId}`}
+											onClick={() => handleSelectOverflowTab(tab.taskId)}
+											className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-left text-[12px] leading-[1.35] text-vscode-foreground cursor-pointer">
+											<StatusIndicator status={tab.status} />
+											<span className="truncate">{displayTitle}</span>
+											{tab.hasUnread && (
+												<span
+													data-testid={`session-tab-overflow-unread-${tab.taskId}`}
+													aria-label={t("chat:sessionTabs.unread")}
+													className="size-1.5 shrink-0 rounded-full bg-vscode-focusBorder"
+												/>
+											)}
+										</button>
+										<button
+											type="button"
+											aria-label={t("chat:sessionTabs.closeTab", { title: displayTitle })}
+											data-testid={`session-tab-overflow-close-${tab.taskId}`}
+											onClick={() => handleCloseTab(tab.taskId)}
+											className="mr-1 shrink-0 rounded-md p-1 text-vscode-descriptionForeground hover:text-vscode-foreground hover:bg-vscode-toolbar-hoverBackground cursor-pointer">
+											<X className="size-3" />
+										</button>
+									</div>
+								)
+							})}
+						</div>
+					</PopoverContent>
+				</Popover>
+			)}
 
 			<button
 				type="button"
