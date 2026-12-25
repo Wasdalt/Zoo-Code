@@ -322,6 +322,66 @@ describe("CommandCodeHandler", () => {
 		expect(mockCreate.mock.calls[0][0].reasoning_effort).toBe("low")
 	})
 
+	it("clamps max_tokens to 20% of the context window instead of sending the catalog value raw", async () => {
+		const handler = new CommandCodeHandler({
+			commandCodeApiKey: "cmd_test_key",
+			commandCodeModelId: "meta/muse-ember-1.1",
+		})
+		;(handler as unknown as { models: Record<string, unknown> }).models = {
+			"meta/muse-ember-1.1": {
+				maxTokens: 524_288,
+				contextWindow: 524_288,
+				supportsPromptCache: true,
+			},
+		}
+		attachClientMock(handler)
+
+		await drainStream(
+			handler.createMessage("sys", [{ role: "user", content: "hi" }] as Anthropic.Messages.MessageParam[], {
+				taskId: "t1",
+			}),
+		)
+
+		expect(mockCreate.mock.calls[0][0].max_tokens).toBe(104_858)
+	})
+
+	it("surfaces the nested provider message instead of a generic SDK 400 when the top-level message is empty", async () => {
+		const handler = new CommandCodeHandler({
+			commandCodeApiKey: "cmd_test_key",
+			commandCodeModelId: "meta/muse-ember-1.1",
+		})
+		;(handler as unknown as { client: { chat: { completions: { create: () => Promise<never> } } } }).client = {
+			chat: {
+				completions: {
+					create: () =>
+						Promise.reject(
+							Object.assign(new Error("400 status code (no body)"), {
+								status: 400,
+								code: "invalid_request_error",
+								param: "max_tokens",
+								error: {
+									message: "max_tokens must not exceed the remaining context budget",
+									code: "invalid_request_error",
+									param: "max_tokens",
+								},
+							}),
+						),
+				},
+			},
+		}
+
+		await expect(
+			drainStream(
+				handler.createMessage("sys", [{ role: "user", content: "hi" }] as Anthropic.Messages.MessageParam[], {
+					taskId: "t1",
+				}),
+			),
+		).rejects.toMatchObject({
+			status: 400,
+			message: expect.stringContaining("max_tokens must not exceed the remaining context budget"),
+		})
+	})
+
 	it("enriches 400 errors with model and gateway code/param details while preserving status", async () => {
 		const handler = new CommandCodeHandler({
 			commandCodeApiKey: "cmd_test_key",

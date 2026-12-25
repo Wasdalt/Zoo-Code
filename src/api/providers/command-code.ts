@@ -12,7 +12,7 @@ import {
 	type ModelRecord,
 } from "@roo-code/types"
 
-import { ApiHandlerOptions, GetModelsOptions } from "../../shared/api"
+import { ApiHandlerOptions, GetModelsOptions, getModelMaxOutputTokens } from "../../shared/api"
 
 import { ApiStream } from "../transform/stream"
 import { convertToOpenAiMessages } from "../transform/openai-format"
@@ -72,7 +72,42 @@ function normalizePromptCacheKey(key: string): string {
  * Adds model and gateway error metadata to Command Code 4xx/5xx API errors
  * without stripping OpenAI SDK fields (`status`, `code`, `param`, `error`)
  * required by retry and context-window handlers.
+ *
+ * The OpenAI SDK only surfaces the provider's JSON `error.message` in
+ * `error.message` when it is a string. When the gateway wraps the real
+ * rejection under nested fields (common for 400s with an empty top-level
+ * message), the SDK message degrades to a generic
+ * "400 status code (no body)" / "400 The provider rejected this request."
+ * and the actual reason is lost. Recover it from `error.error` (string,
+ * `{message}` object, or arbitrary JSON) so the user sees why the request
+ * was rejected instead of an opaque 400.
  */
+function extractProviderErrorMessage(errorBody: unknown): string | undefined {
+	if (typeof errorBody === "string" && errorBody.trim()) {
+		return errorBody.trim()
+	}
+	if (errorBody && typeof errorBody === "object") {
+		const record = errorBody as Record<string, unknown>
+		const direct = record.message
+		if (typeof direct === "string" && direct.trim()) {
+			return direct.trim()
+		}
+		const nested = record.error
+		if (typeof nested === "string" && nested.trim()) {
+			return nested.trim()
+		}
+		if (nested && typeof nested === "object") {
+			const nestedMessage = (nested as Record<string, unknown>).message
+			if (typeof nestedMessage === "string" && nestedMessage.trim()) {
+				return nestedMessage.trim()
+			}
+		}
+		const serialized = JSON.stringify(errorBody)
+		return serialized && serialized !== "{}" ? serialized : undefined
+	}
+	return undefined
+}
+
 function enrichCommandCodeError(error: unknown, modelId: string): unknown {
 	if (!(error instanceof Error)) {
 		return error
@@ -87,18 +122,24 @@ function enrichCommandCodeError(error: unknown, modelId: string): unknown {
 	if (apiErr.status !== 400) {
 		return error
 	}
-	const nestedMsg = apiErr.error?.message
+	const nestedMsg = extractProviderErrorMessage(apiErr.error)
 	const code = apiErr.code ?? apiErr.error?.code
 	const param = apiErr.param ?? apiErr.error?.param
 	const details = [
 		`model=${modelId}`,
 		code ? `code=${code}` : undefined,
 		param ? `param=${param}` : undefined,
-		nestedMsg && !apiErr.message.includes(nestedMsg) ? nestedMsg : undefined,
 	].filter(Boolean)
 
+	const isGenericSdkMessage =
+		/no body/i.test(apiErr.message) || /provider rejected this request/i.test(apiErr.message)
+	const providerMessage = nestedMsg && !apiErr.message.includes(nestedMsg) ? nestedMsg : undefined
+	const baseMessage = isGenericSdkMessage && providerMessage ? `${apiErr.status} ${providerMessage}` : apiErr.message
+
 	if (details.length > 0) {
-		apiErr.message = `${apiErr.message} (${details.join(", ")})`
+		apiErr.message = `${baseMessage} (${details.join(", ")})`
+	} else if (providerMessage) {
+		apiErr.message = baseMessage
 	}
 	return apiErr
 }
@@ -155,6 +196,17 @@ export class CommandCodeHandler extends RouterProvider implements SingleCompleti
 		const tools = info.supportsToolCalling === false ? undefined : this.convertToolsForOpenAI(metadata?.tools)
 		const hasTools = Boolean(tools && tools.length > 0)
 
+		// The catalog's maxTokens can be the full context window (filled from
+		// models.dev limit.output, e.g. 524288), which gateways reject with 400
+		// on a long conversation. Clamp like every other OpenAI-compatible
+		// provider (20% of the window) instead of sending it raw.
+		const maxTokens = getModelMaxOutputTokens({
+			modelId,
+			model: info,
+			settings: this.options,
+			format: "openai",
+		})
+
 		const body: OpenAI.Chat.ChatCompletionCreateParams = {
 			model: modelId,
 			...(info.supportsPromptCache && metadata?.taskId
@@ -162,7 +214,7 @@ export class CommandCodeHandler extends RouterProvider implements SingleCompleti
 				: {}),
 			messages: openAiMessages,
 			...(this.options.modelTemperature !== undefined ? { temperature: this.options.modelTemperature } : {}),
-			max_tokens: info.maxTokens,
+			...(maxTokens ? { max_tokens: maxTokens } : {}),
 			stream: true,
 			stream_options: { include_usage: true },
 			...(hasTools
@@ -257,12 +309,18 @@ export class CommandCodeHandler extends RouterProvider implements SingleCompleti
 		const effort = resolveSupportedReasoningEffort("low", true, info.supportsReasoningEffort)
 
 		try {
+			const maxTokens = getModelMaxOutputTokens({
+				modelId,
+				model: info,
+				settings: this.options,
+				format: "openai",
+			})
 			const body: OpenAI.Chat.ChatCompletionCreateParams = {
 				model: modelId,
 				messages: [{ role: "user", content: prompt }],
 				...(this.options.modelTemperature !== undefined ? { temperature: this.options.modelTemperature } : {}),
 				...(effort ? { reasoning_effort: effort as never } : {}),
-				max_tokens: info.maxTokens,
+				...(maxTokens ? { max_tokens: maxTokens } : {}),
 				stream: false,
 			}
 
