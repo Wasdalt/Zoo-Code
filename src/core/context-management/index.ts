@@ -99,6 +99,10 @@ export type TruncationResult = {
  * @param {ApiMessage[]} messages - The conversation messages.
  * @param {number} fracToRemove - The fraction (between 0 and 1) of messages (excluding the first) to hide.
  * @param {string} taskId - The task ID for the conversation, used for telemetry
+ * @param {object} [options] - Optional token-target mode: hide messages from the start
+ *   (skipping the first visible one) until the kept visible weight drops to
+ *   `targetKeptWeightFraction` of its current value. Message-count mode above is
+ *   kept when this is not provided.
  * @returns {TruncationResult} Object containing the tagged messages, truncation ID, and count of messages removed.
  */
 function apiMessageText(msg: ApiMessage): string {
@@ -121,7 +125,47 @@ function apiMessageText(msg: ApiMessage): string {
 const MAX_PRESERVED_CONSTRAINT_CHARS = 600
 const MAX_PRESERVED_CONSTRAINTS_TOTAL_CHARS = 1800
 
-export function truncateConversation(messages: ApiMessage[], fracToRemove: number, taskId: string): TruncationResult {
+export type TruncateConversationOptions = {
+	/** Fraction of the current visible weight to keep (0..1). */
+	targetKeptWeightFraction?: number
+}
+
+/** Cheap content-size proxy for a message (chars), used only on the truncation path. */
+export function apiMessageWeight(msg: ApiMessage): number {
+	const content: unknown = msg.content
+	if (typeof content === "string") return Math.max(1, content.length)
+	if (Array.isArray(content)) {
+		let total = 0
+		for (const block of content as unknown as Array<Record<string, unknown>>) {
+			if (typeof block?.text === "string") total += block.text.length
+			else if (block?.type === "tool_use") total += JSON.stringify(block.input ?? "").length
+			else if (block?.type === "tool_result") {
+				const resultContent = block.content
+				if (typeof resultContent === "string") total += resultContent.length
+				else if (Array.isArray(resultContent)) {
+					for (const part of resultContent as unknown as Array<Record<string, unknown>>) {
+						if (typeof part?.text === "string") total += part.text.length
+					}
+				}
+			} else {
+				total += JSON.stringify(block ?? "").length
+			}
+		}
+		return Math.max(1, total)
+	}
+	try {
+		return Math.max(1, JSON.stringify(content ?? "").length)
+	} catch {
+		return 1
+	}
+}
+
+export function truncateConversation(
+	messages: ApiMessage[],
+	fracToRemove: number,
+	taskId: string,
+	options?: TruncateConversationOptions,
+): TruncationResult {
 	TelemetryService.instance.captureSlidingWindowTruncation(taskId)
 
 	const truncationId = crypto.randomUUID()
@@ -151,10 +195,44 @@ export function truncateConversation(messages: ApiMessage[], fracToRemove: numbe
 		}
 	})
 
-	// Calculate how many visible messages to truncate (excluding first visible message)
+	// Calculate how many visible messages to truncate (excluding first visible message).
+	// Legacy mode removes a fraction of the message *count*; that saws badly when
+	// message sizes vary (one huge tool_result vs many tiny turns): removing half
+	// the messages can remove almost no tokens, so the next turn truncates again.
+	// Token-target mode instead walks from the start until the kept visible
+	// weight reaches the requested fraction of its current value.
 	const visibleCount = visibleIndices.length
 	const rawMessagesToRemove = Math.floor((visibleCount - 1) * fracToRemove)
-	const messagesToRemove = rawMessagesToRemove - (rawMessagesToRemove % 2)
+	let messagesToRemove = rawMessagesToRemove - (rawMessagesToRemove % 2)
+
+	if (options?.targetKeptWeightFraction !== undefined && visibleCount >= 10) {
+		const keptFraction = Math.min(0.95, Math.max(0.1, options.targetKeptWeightFraction))
+		const weights = visibleIndices.map((index) => apiMessageWeight(messages[index]))
+		const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
+		// Only engage token targeting on large histories with substantial weight;
+		// small/short histories keep the exact legacy count-based behaviour.
+		if (totalWeight >= 50000) {
+			// Position 0 is always kept (skip-first). Keep at least the last two
+			// visible messages (recent tool pair) as the live tail.
+			const maxRemovableRaw = Math.max(0, visibleCount - 3)
+			const maxRemovable = maxRemovableRaw - (maxRemovableRaw % 2)
+			let removedWeight = 0
+			let countByWeight = 0
+			for (let i = 1; i < weights.length && countByWeight < maxRemovable; i++) {
+				if (totalWeight - removedWeight <= totalWeight * keptFraction) break
+				removedWeight += weights[i]
+				countByWeight++
+			}
+			// Round up to an even count (tool_use/tool_result pairs).
+			const evenTarget = countByWeight % 2 === 0 ? countByWeight : countByWeight + 1
+			// Never remove fewer than the legacy count-based step; token targeting
+			// only ever *expands* the step when a few huge messages sit in the kept
+			// half (the sawtooth case), capped so the recent tail stays visible.
+			const cap = Math.max(messagesToRemove, Math.min(maxRemovable, Math.max(evenTarget, messagesToRemove)))
+			messagesToRemove = Math.min(Math.max(evenTarget, messagesToRemove), cap)
+			if (messagesToRemove > 0 && messagesToRemove % 2 !== 0) messagesToRemove--
+		}
+	}
 
 	if (messagesToRemove <= 0) {
 		// Nothing to truncate
@@ -493,9 +571,19 @@ export async function manageContext({
 		console.warn(`[manageContext] summarize retry failed (${result.error}), falling back to truncation with state capsule`)
 	}
 
-	// Fall back to sliding window truncation if needed (with state capsule)
+	// Fall back to sliding window truncation if needed (with state capsule).
+	// Target the kept weight well below the trigger so the next turn does not
+	// immediately re-truncate (the old count-based 50% step sawtoothed on
+	// histories dominated by a few huge tool results).
 	if (forceReduce || prevContextTokens > allowedTokens) {
-		const truncationResult = truncateConversation(messages, 0.5, taskId)
+		const targetKeptTokens = Math.floor(allowedTokens * 0.7)
+		const targetKeptWeightFraction =
+			prevContextTokens > 0 ? Math.min(0.85, Math.max(0.2, targetKeptTokens / prevContextTokens)) : 0.5
+		console.info(
+			`[manageContext] truncation target: keptWeightFraction=${targetKeptWeightFraction.toFixed(2)} ` +
+				`(prevTokens=${prevContextTokens} allowed=${allowedTokens})`,
+		)
+		const truncationResult = truncateConversation(messages, 0.5, taskId, { targetKeptWeightFraction })
 
 		// Calculate new context tokens after truncation by counting the messages the
 		// API still receives. The sink's fresh-start slice (getEffectiveApiHistory)

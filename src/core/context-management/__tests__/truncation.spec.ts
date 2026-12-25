@@ -78,6 +78,55 @@ describe("Non-Destructive Sliding Window Truncation", () => {
 			expect(result.messagesRemoved).toBe(4) // floor((11-1) * 0.5) rounded to even
 		})
 
+		it("token-target mode removes more than the count-based step when a huge tool_result dominates the kept half", () => {
+			const heavy: ApiMessage[] = [{ role: "user", content: "Initial task", ts: 1000 }]
+			// 8 small turns: exactly the legacy 50% count-based step.
+			for (let i = 0; i < 8; i++) {
+				heavy.push({
+					role: i % 2 === 0 ? "assistant" : "user",
+					content: `Turn ${i} — short text`,
+					ts: 1100 + i * 100,
+				})
+			}
+			// One huge tool_result right after the legacy cut: count-based removal
+			// stops before it, so it stays in context and the next turn re-truncates.
+			heavy.push({
+				role: "user",
+				content: [
+					{
+						type: "tool_result",
+						tool_use_id: "tool-heavy",
+						content: "x".repeat(60000),
+					},
+				] as never,
+				ts: 2000,
+			})
+			for (let i = 8; i < 16; i++) {
+				heavy.push({
+					role: i % 2 === 0 ? "assistant" : "user",
+					content: `Turn ${i} — short text`,
+					ts: 2100 + (i - 8) * 100,
+				})
+			}
+			heavy.push({ role: "assistant", content: "Latest reply", ts: 5000 })
+
+			const legacy = truncateConversation(heavy, 0.5, "test-task-id")
+			const targeted = truncateConversation(heavy, 0.5, "test-task-id", {
+				targetKeptWeightFraction: 0.35,
+			})
+
+			// Token targeting removes strictly more than the plain count-based
+			// half (it reaches the huge tool_result), and never removes the
+			// initial message or the latest reply.
+			expect(targeted.messagesRemoved).toBeGreaterThan(legacy.messagesRemoved)
+			const taggedTs = new Set(
+				targeted.messages.filter((msg) => msg.truncationParent).map((msg) => msg.ts),
+			)
+			expect(taggedTs.has(2000)).toBe(true)
+			expect(taggedTs.has(5000)).toBe(false)
+			expect(taggedTs.has(1000)).toBe(false)
+		})
+
 		it("should round messagesToRemove to an even number", () => {
 			// Test with 12 messages (1 initial + 11 conversation)
 			const manyMessages: ApiMessage[] = [
