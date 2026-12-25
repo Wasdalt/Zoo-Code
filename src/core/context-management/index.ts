@@ -4,7 +4,13 @@ import crypto from "crypto"
 import { TelemetryService } from "@roo-code/telemetry"
 
 import { ApiHandler, ApiHandlerCreateMessageMetadata } from "../../api"
-import { MAX_CONDENSE_THRESHOLD, MIN_CONDENSE_THRESHOLD, summarizeConversation, SummarizeResponse } from "../condense"
+import {
+	MAX_CONDENSE_THRESHOLD,
+	MIN_CONDENSE_THRESHOLD,
+	buildTaskStateCapsule,
+	summarizeConversation,
+	SummarizeResponse,
+} from "../condense"
 import { ApiMessage } from "../task-persistence/apiMessages"
 import { ANTHROPIC_DEFAULT_MAX_TOKENS } from "@roo-code/types"
 import { RooIgnoreController } from "../ignore/RooIgnoreController"
@@ -192,11 +198,20 @@ export function truncateConversation(messages: ApiMessage[], fracToRemove: numbe
 		hiddenConstraintsChars += snippet.length
 	}
 
+	const stateCapsule = buildTaskStateCapsule(messages)
 	const truncationMarker: ApiMessage = {
 		role: "user",
-		content: hiddenConstraints.length
-			? `[Sliding window truncation: ${messagesToRemove} messages hidden to reduce context]\n\nUser constraints from hidden messages (still in effect):\n${hiddenConstraints.map((c) => `- ${c}`).join("\n")}`
-			: `[Sliding window truncation: ${messagesToRemove} messages hidden to reduce context]`,
+		content: [
+			`[Sliding window truncation: ${messagesToRemove} messages hidden to reduce context]`,
+			...(hiddenConstraints.length
+				? [
+						`User constraints from hidden messages (still in effect):\n${hiddenConstraints
+							.map((c) => `- ${c}`)
+							.join("\n")}`,
+					]
+				: []),
+			...(stateCapsule ? [stateCapsule] : []),
+		].join("\n\n"),
 		ts: firstKeptTs - 1,
 		isTruncationMarker: true,
 		truncationId,
@@ -343,8 +358,11 @@ export type ContextManagementOptions = {
 	forceReduce?: boolean
 }
 
+export type ContextCompactionReason = "summarize" | "summarize-retry" | "truncate-fallback" | "capsule-only" | "none"
+
 export type ContextManagementResult = SummarizeResponse & {
 	prevContextTokens: number
+	compactionReason?: ContextCompactionReason
 	truncationId?: string
 	messagesRemoved?: number
 	newContextTokensAfterTruncation?: number
@@ -418,39 +436,51 @@ export async function manageContext({
 	}
 	// If no specific threshold is found for the profile, fall back to global setting
 
-	if (autoCondenseContext) {
-		const contextPercent = computeContextPercent({
-			prevContextTokens,
-			contextWindow,
-			maxTokens,
-			useAvailableInputForContextPercent,
-		})
-		if (forceReduce || contextPercent >= effectiveThreshold || prevContextTokens > allowedTokens) {
-			// Attempt to intelligently condense the context
-			const result = await summarizeConversation({
-				messages,
-				apiHandler,
-				systemPrompt,
-				taskId,
-				isAutomaticTrigger: true,
-				customCondensingPrompt,
-				metadata,
-				environmentDetails,
-				filesReadByRoo,
-				cwd,
-				rooIgnoreController,
-			})
-			if (result.error) {
-				error = result.error
-				errorDetails = result.errorDetails
-				cost = result.cost
-			} else {
-				return { ...result, prevContextTokens }
-			}
+	const contextPercent = computeContextPercent({
+		prevContextTokens,
+		contextWindow,
+		maxTokens,
+		useAvailableInputForContextPercent,
+	})
+	const needsCompaction = forceReduce || prevContextTokens > allowedTokens || contextPercent >= effectiveThreshold
+
+	// Summary-first policy: when auto-condensation is enabled and compaction is
+	// needed, try intelligent condensation first (with one retry on a smaller
+	// tail). Bare sliding-window truncation is only the last fallback and
+	// carries the deterministic state capsule in its marker. When
+	// autoCondenseContext is disabled, truncation remains the only path.
+	if (autoCondenseContext && needsCompaction && messages.length > 2) {
+		const summarizeArgs = {
+			apiHandler,
+			systemPrompt,
+			taskId,
+			isAutomaticTrigger: true,
+			customCondensingPrompt,
+			metadata,
+			environmentDetails,
+			filesReadByRoo,
+			cwd,
+			rooIgnoreController,
 		}
+		let result = await summarizeConversation({ messages, ...summarizeArgs })
+		if (result.error) {
+			error = result.error
+			errorDetails = result.errorDetails
+			cost = result.cost
+			console.warn(`[manageContext] summarize failed (${result.error}), retrying with reduced history`)
+			const retryMessages = messages.length > 6 ? messages.slice(-Math.ceil(messages.length / 2)) : messages
+			result = await summarizeConversation({ messages: retryMessages, ...summarizeArgs })
+		}
+		if (!result.error) {
+			return { ...result, prevContextTokens }
+		}
+		error = result.error
+		errorDetails = result.errorDetails
+		cost = result.cost
+		console.warn(`[manageContext] summarize retry failed (${result.error}), falling back to truncation with state capsule`)
 	}
 
-	// Fall back to sliding window truncation if needed
+	// Fall back to sliding window truncation if needed (with state capsule)
 	if (forceReduce || prevContextTokens > allowedTokens) {
 		const truncationResult = truncateConversation(messages, 0.5, taskId)
 

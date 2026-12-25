@@ -2299,7 +2299,8 @@ describe("Context Management", () => {
 				forceReduce: true,
 			})
 
-			expect(summarizeSpy).toHaveBeenCalledTimes(1)
+			// Initial summarize + one retry on reduced history, then truncation fallback.
+			expect(summarizeSpy).toHaveBeenCalledTimes(2)
 			expect(result.truncationId).toBeDefined()
 			expect(result.messagesRemoved).toBeGreaterThan(0)
 

@@ -299,6 +299,110 @@ export type SummarizeResponse = {
 	condenseId?: string // The unique ID of the created Summary message, for linking to condense_context clineMessage
 }
 
+function capsuleTextOf(msg: ApiMessage): string {
+	const content: unknown = msg.content
+	if (typeof content === "string") return content
+	if (Array.isArray(content)) {
+		return content
+			.map((block) => {
+				if (block && typeof block === "object" && (block as { type?: unknown }).type === "text") {
+					const text = (block as { text?: unknown }).text
+					return typeof text === "string" ? text : ""
+				}
+				return ""
+			})
+			.join("\n")
+	}
+	return ""
+}
+
+function clipCapsuleText(text: string, maxChars: number): string {
+	const trimmed = text.trim()
+	return trimmed.length > maxChars ? `${trimmed.slice(0, maxChars)}…` : trimmed
+}
+
+/**
+ * Deterministic task-state capsule extracted from history without any model call.
+ * Carries the original task, recent user instructions, touched files, recent tool
+ * errors and the previous summary so a compaction (or the truncation fallback)
+ * keeps a usable picture of the task instead of a bare "messages hidden" marker.
+ */
+export function buildTaskStateCapsule(messages: ApiMessage[]): string {
+	const userTexts: string[] = []
+	const touchedFiles: string[] = []
+	const seenFiles = new Set<string>()
+	const toolErrors: string[] = []
+	let lastAssistantText = ""
+	let previousSummary = ""
+
+	for (const msg of messages) {
+		if (msg.isSummary) {
+			previousSummary = capsuleTextOf(msg)
+		}
+		if (msg.role === "user") {
+			const text = capsuleTextOf(msg).trim()
+			if (text) userTexts.push(text)
+		}
+		if (msg.role === "assistant") {
+			const text = capsuleTextOf(msg).trim()
+			if (text) lastAssistantText = text
+		}
+		if (Array.isArray(msg.content)) {
+			for (const block of msg.content as unknown as Array<Record<string, unknown>>) {
+				if (block.type === "tool_use") {
+					const input = block.input as Record<string, unknown> | undefined
+					for (const key of ["path", "filePath", "file_path"]) {
+						const value = input?.[key]
+						if (typeof value === "string" && value && !seenFiles.has(value)) {
+							seenFiles.add(value)
+							touchedFiles.push(value)
+						}
+					}
+				}
+				if (block.type === "tool_result" && block.is_error === true) {
+					const resultText =
+						typeof block.content === "string"
+							? block.content
+							: Array.isArray(block.content)
+								? (block.content as unknown as Array<Record<string, unknown>>)
+										.map((part) => (typeof part?.text === "string" ? part.text : ""))
+										.join("\n")
+								: ""
+					if (resultText.trim()) toolErrors.push(resultText.trim())
+				}
+			}
+		}
+	}
+
+	const sections: string[] = []
+	if (userTexts.length > 0) {
+		sections.push(`Original task:\n${clipCapsuleText(userTexts[0], 800)}`)
+	}
+	const recentUser = userTexts.slice(-3)
+	if (recentUser.length > 0) {
+		sections.push(
+			`Latest user instructions:\n${recentUser.map((text) => `- ${clipCapsuleText(text, 400)}`).join("\n")}`,
+		)
+	}
+	if (touchedFiles.length > 0) {
+		sections.push(`Files touched:\n${touchedFiles.slice(0, 20).map((file) => `- ${file}`).join("\n")}`)
+	}
+	if (toolErrors.length > 0) {
+		sections.push(
+			`Recent tool errors:\n${toolErrors.slice(-3).map((text) => `- ${clipCapsuleText(text, 250)}`).join("\n")}`,
+		)
+	}
+	if (lastAssistantText) {
+		sections.push(`Last assistant message:\n${clipCapsuleText(lastAssistantText, 400)}`)
+	}
+	if (previousSummary) {
+		sections.push(`Previous summary:\n${clipCapsuleText(previousSummary, 800)}`)
+	}
+	if (sections.length === 0) return ""
+	const capsule = `## Task-state capsule (extracted deterministically from history)\n${sections.join("\n\n")}`
+	return capsule.length > 3500 ? `${capsule.slice(0, 3500)}…` : capsule
+}
+
 export type SummarizeConversationOptions = {
 	messages: ApiMessage[]
 	apiHandler: ApiHandler
@@ -377,9 +481,12 @@ export async function summarizeConversation(options: SummarizeConversationOption
 	// This respects user's custom condensing prompt setting
 	const condenseInstructions = customCondensingPrompt?.trim() || supportPrompt.default.CONDENSE
 
+	const stateCapsule = buildTaskStateCapsule(messagesToSummarize)
 	const finalRequestMessage: Anthropic.MessageParam = {
 		role: "user",
-		content: condenseInstructions,
+		content: stateCapsule
+			? `${condenseInstructions}\n\n## Deterministic task-state capsule\nThe facts below were extracted from the conversation history. Preserve these facts verbatim in the summary (original task, latest user instructions/constraints, touched file paths, recent tool errors); do not invent facts that are not present.\n\n${stateCapsule}`
+			: condenseInstructions,
 	}
 
 	// Inject synthetic tool_results for orphan tool_calls to prevent API rejections

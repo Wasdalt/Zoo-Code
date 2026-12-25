@@ -1323,7 +1323,9 @@ describe("summarizeConversation with custom settings", () => {
 		const requestMessages = createMessageCalls[0][1]
 		const lastMessage = requestMessages[requestMessages.length - 1]
 		expect(lastMessage.role).toBe("user")
-		expect(lastMessage.content).toBe(customPrompt)
+		expect(lastMessage.content).toContain(customPrompt)
+		// Deterministic state capsule is appended after the custom prompt.
+		expect(lastMessage.content).toContain("Deterministic task-state capsule")
 	})
 
 	/**
