@@ -17,6 +17,9 @@ const OVERFLOW_TRIGGER_WIDTH = 36
 const HISTORY_TRIGGER_WIDTH = 30
 const ROOT_PADDING_X = 20
 const ROOT_GAP = 6
+// Hard cap on visible tabs: beyond this the rest live in the overflow menu,
+// even when the strip is wide enough to fit more.
+const MAX_VISIBLE_TABS = 5
 
 export interface ChatSessionTabsProps {
 	tabs: SessionTabInfo[]
@@ -85,18 +88,26 @@ export const ChatSessionTabs = memo(({ tabs, className }: ChatSessionTabsProps) 
 	const totalMinWidth =
 		sessionTabs.length * SESSION_TAB_MIN_WIDTH + Math.max(0, sessionTabs.length - 1) * SESSION_TAB_GAP
 
+	const needsOverflow =
+		sessionTabs.length > MAX_VISIBLE_TABS ||
+		(rootWidth > 0 && totalMinWidth > tabsAreaWidth && sessionTabs.length > 1)
+
 	let visibleTabs = sessionTabs
 	let overflowTabs: SessionTabInfo[] = []
 
-	if (rootWidth > 0 && totalMinWidth > tabsAreaWidth && sessionTabs.length > 1) {
+	if (needsOverflow) {
 		const availableWidth = Math.max(SESSION_TAB_MIN_WIDTH, tabsAreaWidth - OVERFLOW_TRIGGER_WIDTH - ROOT_GAP)
-		const fitCount = Math.max(
-			1,
-			Math.min(
-				sessionTabs.length - 1,
-				Math.floor((availableWidth + SESSION_TAB_GAP) / (SESSION_TAB_MIN_WIDTH + SESSION_TAB_GAP)),
-			),
-		)
+		const widthFitCount =
+			rootWidth > 0 && totalMinWidth > tabsAreaWidth && sessionTabs.length > 1
+				? Math.max(
+						1,
+						Math.min(
+							sessionTabs.length - 1,
+							Math.floor((availableWidth + SESSION_TAB_GAP) / (SESSION_TAB_MIN_WIDTH + SESSION_TAB_GAP)),
+						),
+					)
+				: MAX_VISIBLE_TABS
+		const fitCount = Math.max(1, Math.min(MAX_VISIBLE_TABS, sessionTabs.length - 1, widthFitCount))
 		const visibleIds = new Set(sessionTabs.slice(0, fitCount).map((tab) => tab.taskId))
 		const activeIndex = sessionTabs.findIndex((tab) => tab.isActive)
 		if (activeIndex >= fitCount) {
@@ -146,7 +157,7 @@ export const ChatSessionTabs = memo(({ tabs, className }: ChatSessionTabsProps) 
 							className={cn(
 								"group relative flex min-w-0 flex-1 items-center h-[30px] rounded-lg border transition-colors",
 								tab.isActive
-									? "bg-vscode-input-background text-vscode-foreground border-vscode-focusBorder/70 shadow-[0_4px_14px_rgba(0,0,0,0.35),0_1px_4px_rgba(0,0,0,0.25)]"
+									? "bg-[color-mix(in_srgb,var(--vscode-focusBorder)_22%,var(--vscode-input-background))] text-vscode-foreground border-vscode-focusBorder/80 shadow-[0_4px_14px_rgba(0,0,0,0.35),0_1px_4px_rgba(0,0,0,0.25)]"
 									: "bg-vscode-foreground/[0.04] text-vscode-descriptionForeground border-vscode-panel-border/40 hover:bg-vscode-foreground/[0.08] hover:text-vscode-foreground hover:border-vscode-panel-border/70",
 							)}>
 							<button

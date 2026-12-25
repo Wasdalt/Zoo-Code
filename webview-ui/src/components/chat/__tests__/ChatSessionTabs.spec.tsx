@@ -114,6 +114,21 @@ describe("ChatSessionTabs", () => {
 		expect(screen.getByTestId("session-tab-t3")).toHaveAttribute("aria-selected", "false")
 	})
 
+	it("caps visible tabs at five and moves the rest into the overflow menu", async () => {
+		const tabs: SessionTabInfo[] = Array.from({ length: 8 }, (_, idx) => ({
+			taskId: `t${idx}`,
+			title: `Session ${idx}`,
+			status: "idle" as const,
+			isActive: idx === 0,
+		}))
+
+		render(<ChatSessionTabs tabs={tabs} />)
+
+		expect(screen.getAllByTestId(/^session-tab-t\d+$/)).toHaveLength(5)
+		expect(screen.getByTestId("session-tab-overflow")).toBeInTheDocument()
+		expect(screen.queryByTestId("session-tab-t5")).not.toBeInTheDocument()
+	})
+
 	it("collapses non-fitting tabs into overflow menu and keeps active tab visible", async () => {
 		const { act } = await import("@testing-library/react")
 		let roCallback: ((entries: { contentRect: { width: number } }[]) => void) | null = null
