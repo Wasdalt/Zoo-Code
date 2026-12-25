@@ -568,7 +568,32 @@ export const ContextManagementSettings = ({
 									onValueChange={([value]) => handleThresholdChange(value)}
 									data-testid="condense-threshold-slider"
 								/>
-								<span className="w-20">{getCurrentThresholdValue()}%</span>
+								<div className="flex items-center">
+									<Input
+										type="number"
+										pattern="[0-9]*"
+										aria-label={t("settings:contextManagement.condensingThreshold.label")}
+										className="w-20 bg-vscode-input-background text-vscode-input-foreground border border-vscode-input-border px-2 py-1 rounded text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+										min={10}
+										max={100}
+										value={getCurrentThresholdValue()}
+										onChange={(e) => {
+											const newValue = parseInt(e.target.value, 10)
+											if (!isNaN(newValue) && newValue >= 10 && newValue <= 100) {
+												handleThresholdChange(newValue)
+											}
+										}}
+										onBlur={(e) => {
+											const raw = parseInt(e.target.value, 10)
+											const clamped = isNaN(raw) ? getCurrentThresholdValue() : Math.min(100, Math.max(10, raw))
+											if (clamped !== getCurrentThresholdValue()) {
+												handleThresholdChange(clamped)
+											}
+										}}
+										data-testid="condense-threshold-input"
+									/>
+									<span className="pl-1 text-vscode-descriptionForeground">%</span>
+								</div>
 							</div>
 							<div className="text-vscode-descriptionForeground text-sm mt-1">
 								{selectedThresholdProfile === "default"

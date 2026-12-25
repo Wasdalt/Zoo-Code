@@ -398,7 +398,8 @@ describe("ContextManagementSettings", () => {
 
 		it("displays correct auto condense context percent value", () => {
 			render(<ContextManagementSettings {...autoCondenseProps} />)
-			expect(screen.getByText("75%")).toBeInTheDocument()
+			expect(screen.getByTestId("condense-threshold-input")).toHaveValue(75)
+			expect(screen.getByText("%")).toBeInTheDocument()
 		})
 
 		// Case 4: profileThresholds must buffer through cachedState, not persist before Save.
