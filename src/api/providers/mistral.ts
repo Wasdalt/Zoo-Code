@@ -105,6 +105,10 @@ export class MistralHandler extends BaseProvider implements SingleCompletionHand
 				? this.options.mistralCodestralUrl || "https://codestral.mistral.ai"
 				: "https://api.mistral.ai",
 			apiKey: this.options.mistralApiKey,
+			// Retry policy is owned by the agent loop (Retry-After aware backoff in
+			// Task); disable the SDK's own retries so one failed request is not
+			// silently multiplied at this layer.
+			retryConfig: { strategy: "none" },
 		})
 	}
 

@@ -203,13 +203,13 @@ describe("Checkpoint functionality", () => {
 			expect(mockTask.enableCheckpoints).toBe(true)
 		})
 
-		it("should handle errors gracefully and disable checkpoints", async () => {
+		it("should handle errors gracefully without disabling checkpoints", async () => {
 			mockCheckpointService.saveCheckpoint.mockRejectedValue(new Error("Save failed"))
 
 			const result = await checkpointSave(mockTask)
 
 			expect(result).toBeUndefined()
-			expect(mockTask.enableCheckpoints).toBe(false)
+			expect(mockTask.enableCheckpoints).toBe(true)
 		})
 	})
 
@@ -466,7 +466,7 @@ describe("Checkpoint functionality", () => {
 			expect(mockTask.enableCheckpoints).toBe(true)
 		})
 
-		it("should disable checkpoints on error", async () => {
+		it("should keep checkpoints enabled on diff error", async () => {
 			mockCheckpointService.getDiff.mockRejectedValue(new Error("Diff failed"))
 
 			await checkpointDiff(mockTask, {
@@ -475,8 +475,8 @@ describe("Checkpoint functionality", () => {
 				mode: "to-current",
 			})
 
-			expect(mockTask.enableCheckpoints).toBe(false)
-			expect(mockProvider.log).toHaveBeenCalledWith("[checkpointDiff] disabling checkpoints for this task")
+			expect(mockTask.enableCheckpoints).toBe(true)
+			expect(mockProvider.log).toHaveBeenCalledWith("[checkpointDiff] failed, keeping checkpoints enabled for this task")
 		})
 	})
 

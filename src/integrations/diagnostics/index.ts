@@ -2,6 +2,14 @@ import * as vscode from "vscode"
 import * as path from "path"
 import deepEqual from "fast-deep-equal"
 
+const MAX_DIAGNOSTIC_LINE_CHARS = 200
+
+function truncateDiagnosticLine(text: string): string {
+	return text.length > MAX_DIAGNOSTIC_LINE_CHARS
+		? `${text.slice(0, MAX_DIAGNOSTIC_LINE_CHARS)}…`
+		: text
+}
+
 export function getNewDiagnostics(
 	oldDiagnostics: [vscode.Uri, vscode.Diagnostic[]][],
 	newDiagnostics: [vscode.Uri, vscode.Diagnostic[]][],
@@ -148,7 +156,7 @@ export async function diagnosticsToProblemsString(
 				if (fileStat.type === vscode.FileType.File) {
 					const document = documents.get(item.uri) || (await vscode.workspace.openTextDocument(item.uri))
 					documents.set(item.uri, document)
-					const lineContent = document.lineAt(item.diagnostic.range.start.line).text
+					const lineContent = truncateDiagnosticLine(document.lineAt(item.diagnostic.range.start.line).text)
 					diagnosticText = `\n- [${source}${label}] ${line} | ${lineContent} : ${item.diagnostic.message}`
 				} else {
 					diagnosticText = `\n- [${source}${label}] 1 | (directory) : ${item.diagnostic.message}`
@@ -226,7 +234,7 @@ export async function diagnosticsToProblemsString(
 						if (fileStat.type === vscode.FileType.File) {
 							const document = documents.get(uri) || (await vscode.workspace.openTextDocument(uri))
 							documents.set(uri, document)
-							const lineContent = document.lineAt(diagnostic.range.start.line).text
+							const lineContent = truncateDiagnosticLine(document.lineAt(diagnostic.range.start.line).text)
 							result += `\n- [${source}${label}] ${line} | ${lineContent} : ${diagnostic.message}`
 						} else {
 							result += `\n- [${source}${label}] 1 | (directory) : ${diagnostic.message}`

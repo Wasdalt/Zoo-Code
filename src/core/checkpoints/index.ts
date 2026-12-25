@@ -236,9 +236,10 @@ async function checkGitInstallation(
 					console.error(err)
 				})
 			} catch (err) {
-				log("[Task#getCheckpointService] caught unexpected error in on('checkpoint'), disabling checkpoints")
+				// Transient handler errors (e.g. a failed webview post) must not
+				// permanently disable checkpoints for the rest of the task.
+				log("[Task#getCheckpointService] caught unexpected error in on('checkpoint'), keeping checkpoints enabled")
 				console.error(err)
-				task.enableCheckpoints = false
 			}
 		})
 
@@ -249,14 +250,18 @@ async function checkGitInstallation(
 		} catch (err) {
 			log(`[Task#getCheckpointService] initShadowGit -> ${err.message}`)
 			if (err instanceof Error && err.message.includes("nested git repository")) {
+				// Fatal for this workspace only; other workspaces/tasks are unaffected.
 				failedCheckpointWorkspaces.set(workspaceDir, Number.POSITIVE_INFINITY)
+				task.enableCheckpoints = false
 			}
-			task.enableCheckpoints = false
+			// Other init errors may be transient (git lock, IO): keep checkpoints
+			// enabled so the next save retries instead of losing rollback silently.
 		}
 	} catch (err) {
 		log(`[Task#getCheckpointService] Unexpected error during Git check: ${err.message}`)
 		console.error("Git check error:", err)
-		task.enableCheckpoints = false
+		// A failed Git probe may be transient; do not permanently disable
+		// checkpoints for the task. A later call re-probes via getCheckpointService.
 		task.checkpointServiceInitializing = false
 	}
 }
@@ -274,8 +279,9 @@ export async function checkpointSave(task: Task, force = false, suppressMessage 
 	return service
 		.saveCheckpoint(`Task: ${task.taskId}, Time: ${Date.now()}`, { allowEmpty: force, suppressMessage })
 		.catch((err) => {
-			console.error("[Task#checkpointSave] caught unexpected error, disabling checkpoints", err)
-			task.enableCheckpoints = false
+			// One failed save (git lock, IO hiccup) must not lose checkpoints for
+			// the rest of the task; the next edit retries the save.
+			console.error("[Task#checkpointSave] caught unexpected error, keeping checkpoints enabled", err)
 		})
 }
 
@@ -447,7 +453,7 @@ export async function checkpointDiff(task: Task, { commitHash, mode }: Checkpoin
 		)
 	} catch {
 		const provider = task.providerRef.deref()
-		provider?.log("[checkpointDiff] disabling checkpoints for this task")
-		task.enableCheckpoints = false
+		provider?.log("[checkpointDiff] failed, keeping checkpoints enabled for this task")
+		// Diff failure is transient for rollback purposes; do not disable checkpoints.
 	}
 }

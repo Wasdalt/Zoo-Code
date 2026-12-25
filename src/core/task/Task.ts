@@ -787,6 +787,11 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	private readonly TOKEN_USAGE_EMIT_INTERVAL_MS = 2000 // 2 seconds
 	private debouncedEmitTokenUsage: ReturnType<typeof debounce>
 
+	// Message persistence is debounced: addToClineMessages runs on the hot
+	// streaming path, and saveClineMessages rewrites the whole history file.
+	private readonly MESSAGE_SAVE_DEBOUNCE_MS = 500
+	private debouncedSaveClineMessages: ReturnType<typeof debounce>
+
 	// Historical cloud sync tracking retained only to avoid task resume churn.
 
 	// Initial status for the task's history item (set at creation time to avoid race conditions)
@@ -992,6 +997,18 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			},
 			this.TOKEN_USAGE_EMIT_INTERVAL_MS,
 			{ leading: true, trailing: true, maxWait: this.TOKEN_USAGE_EMIT_INTERVAL_MS },
+		)
+
+		this.debouncedSaveClineMessages = debounce(
+			() =>
+				this.saveClineMessages().catch((error) => {
+					console.error("Failed to save Roo messages (debounced):", error)
+				}),
+			this.MESSAGE_SAVE_DEBOUNCE_MS,
+			// leading: the first message after an idle gap persists immediately
+			// (barrier paths such as condense/resume read metadata right after);
+			// bursts that follow within the window coalesce into one trailing write.
+			{ leading: true, trailing: true },
 		)
 
 		onCreated?.(this)
@@ -1851,7 +1868,10 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			}
 		}
 		this.emit(RooCodeEventName.Message, { action: "created", message })
-		await this.saveClineMessages()
+		// Do not await a full history rewrite on the streaming hot path; the
+		// debounced save persists trailing state shortly after, and dispose()
+		// flushes any pending save.
+		this.debouncedSaveClineMessages()
 	}
 
 	/**
@@ -2008,6 +2028,12 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	 * in-memory selection, and let later normal saves retry persistence.
 	 */
 	private async saveClineMessages(merge = true, requireMetadataPersistence = false): Promise<boolean> {
+		// An explicit save supersedes any pending debounced save.
+		try {
+			this.debouncedSaveClineMessages?.cancel()
+		} catch {
+			// Debounce not initialized yet (early construction); nothing pending.
+		}
 		try {
 			await saveTaskMessages({
 				messages: snapshotHistory(this.clineMessages),
@@ -4280,6 +4306,12 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 
 	private async disposeOnce(): Promise<void> {
 		console.log(`[Task#dispose] disposing task ${this.taskId}.${this.instanceId}`)
+		try {
+			await this.debouncedSaveClineMessages?.flush()
+		} catch {
+			// Persistence is best-effort at disposal; an in-flight debounced write
+			// will settle on its own.
+		}
 		this.cancelAssistantMessagePersistence()
 		this.cancelPendingPartialMessageUpdate()
 

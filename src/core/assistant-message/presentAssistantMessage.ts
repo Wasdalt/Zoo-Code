@@ -132,7 +132,14 @@ function canonicalToolName(name: string): string {
 	return TOOL_ALIASES[name] ?? name
 }
 
-const PARALLEL_WRITE_TOOLS = new Set<string>(["write_to_file", "apply_diff", "edit", "search_replace", "edit_file"])
+const PARALLEL_WRITE_TOOLS = new Set<string>([
+	"write_to_file",
+	"apply_diff",
+	"edit",
+	"search_replace",
+	"edit_file",
+	"apply_patch",
+])
 
 async function ensureCheckpointForBlock(task: Task, partial: boolean | undefined): Promise<void> {
 	if (partial) {

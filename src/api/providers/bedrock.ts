@@ -306,6 +306,10 @@ export class AwsBedrockHandler extends BaseProvider implements SingleCompletionH
 			clientConfig.requestHandler = proxyHandler
 		}
 
+		// Retry policy is owned by the agent loop (Retry-After aware backoff in
+		// Task); one attempt here so the SDK does not multiply a failed request.
+		clientConfig.maxAttempts = 1
+
 		this.client = new BedrockRuntimeClient(clientConfig)
 	}
 

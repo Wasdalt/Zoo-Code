@@ -1808,8 +1808,9 @@ export class McpHub {
 			connection.server.status = "connecting"
 			connection.server.error = ""
 			await this.notifyWebviewOfServerChanges()
-			await delay(500) // artificial delay to show user that server is restarting
-			// A disable or removal during the delay wins over the restart.
+			// No artificial delay: the "connecting" status above is already
+			// notified to the webview, so the user sees the restart without a
+			// blocking sleep. A disable/removal wins via the check below.
 			if (
 				this.findConnection(serverName, connection.server.source) !== connection ||
 				connection.server.disabled

@@ -1,5 +1,3 @@
-import delay from "delay"
-
 import { Task } from "../task/Task"
 import { formatResponse } from "../prompts/responses"
 import { getModeBySlug } from "../../shared/modes"
@@ -73,7 +71,8 @@ export class SwitchModeTool extends BaseTool<"switch_mode"> {
 				} mode${reason ? ` because: ${reason}` : ""}.`,
 			)
 
-			await delay(500) // Delay to allow mode change to take effect before next tool is executed
+			// No artificial delay: handleModeSwitch above is already awaited, so
+			// the mode change is in effect before the next tool call runs.
 		} catch (error) {
 			await handleError("switching mode", error as Error)
 		}

@@ -179,6 +179,25 @@ function getTurnTotalTokens(usage: SubagentTurnUsage, apiProtocol: "anthropic" |
 	return totalInputTokens + usage.outputTokens
 }
 
+function estimateSubagentTurnTokens(
+	systemPrompt: string,
+	messages: Anthropic.MessageParam[],
+	assistantText: string,
+	reasoningText: string,
+	toolCalls: ToolUse[],
+): number {
+	let chars = systemPrompt.length + assistantText.length + reasoningText.length
+	try {
+		chars += JSON.stringify(messages).length
+		if (toolCalls.length > 0) {
+			chars += JSON.stringify(toolCalls).length
+		}
+	} catch {
+		// Fallback gracefully when test mocks contain non-serializable payloads.
+	}
+	return Math.max(1, Math.ceil(chars / 4))
+}
+
 interface SubagentSessionRecord {
 	id: string
 	parentTaskId: string
@@ -313,6 +332,7 @@ async function prepareSubagentWorkspace(
 	subagentId: string,
 	access: SubagentAccessMode,
 	workspace: SubagentWorkspaceMode,
+	requireIsolation = false,
 ): Promise<WorkspaceSandbox> {
 	if (access !== "write" || workspace !== "worktree") {
 		return { cwd: parentCwd, isolated: false }
@@ -320,11 +340,19 @@ async function prepareSubagentWorkspace(
 
 	const isGitRepo = await worktreeService.checkGitRepo(parentCwd)
 	if (!isGitRepo) {
+		if (requireIsolation) {
+			throw new Error(
+				"Cannot run write subagent in worktree isolation mode: workspace is not a git repository.",
+			)
+		}
 		return { cwd: parentCwd, isolated: false }
 	}
 
 	const gitRoot = await worktreeService.getGitRootPath(parentCwd)
 	if (!gitRoot) {
+		if (requireIsolation) {
+			throw new Error("Cannot run write subagent in worktree isolation mode: git root path not found.")
+		}
 		return { cwd: parentCwd, isolated: false }
 	}
 
@@ -337,7 +365,9 @@ async function prepareSubagentWorkspace(
 	})
 
 	if (!result.success) {
-		return { cwd: parentCwd, isolated: false }
+		throw new Error(
+			`Failed to create isolated git worktree for write subagent: ${result.message || "unknown git worktree error"}`,
+		)
 	}
 
 	const relSubdir = path.relative(gitRoot, parentCwd)
@@ -1341,7 +1371,11 @@ async function runSubagentLoop(params: {
 				subagentAbort.signal,
 				turnReasoningEffort,
 			)
-			record.tokensUsed += getTurnTotalTokens(usage, apiProtocol)
+			const reportedTokens = getTurnTotalTokens(usage, apiProtocol)
+			record.tokensUsed +=
+				reportedTokens > 0
+					? reportedTokens
+					: estimateSubagentTurnTokens(systemPrompt, prunedConversation, assistantText, reasoningText, toolCalls)
 			if (assistantText.trim()) {
 				lastAssistantText = assistantText.trim()
 			}
@@ -1654,6 +1688,7 @@ async function runSingleSubagent(
 	onProgress: () => void,
 	sharedBoard?: SubagentBoardNote[],
 	maxTokenBudget?: number,
+	requireIsolation = false,
 ): Promise<SubagentItemState> {
 	if (parentTask.abort || parentTask.abandoned) {
 		stateEntry.status = "cancelled"
@@ -1664,12 +1699,21 @@ async function runSingleSubagent(
 	stateEntry.status = "running"
 	onProgress()
 
-	const sandbox = await prepareSubagentWorkspace(
-		parentTask.cwd,
-		stateEntry.id,
-		stateEntry.access,
-		stateEntry.workspace,
-	)
+	let sandbox: WorkspaceSandbox
+	try {
+		sandbox = await prepareSubagentWorkspace(
+			parentTask.cwd,
+			stateEntry.id,
+			stateEntry.access,
+			stateEntry.workspace,
+			requireIsolation || brief.workspace === "worktree",
+		)
+	} catch (error) {
+		stateEntry.status = "failed"
+		stateEntry.error = error instanceof Error ? error.message : String(error)
+		onProgress()
+		return stateEntry
+	}
 	if (sandbox.isolated) {
 		stateEntry.worktreePath = sandbox.worktreePath
 		stateEntry.branch = sandbox.branch
@@ -1730,9 +1774,9 @@ export async function continueSubagentSession(options: {
 		try {
 			await fs.access(record.sandbox.worktreePath)
 		} catch {
-			record.sandbox = { cwd: options.parentTask.cwd, isolated: false }
-			record.stateEntry.worktreePath = undefined
-			record.stateEntry.branch = undefined
+			throw new Error(
+				`Subagent isolated worktree '${record.sandbox.worktreePath}' is no longer available; refusing to write to shared workspace.`,
+			)
 		}
 	}
 
@@ -1842,6 +1886,7 @@ export async function runParallelSubagents(options: {
 	onProgress?.(states.map((s) => ({ ...s })))
 
 	const sharedBoard: SubagentBoardNote[] | undefined = briefs.length > 1 ? [] : undefined
+	const writeWorkerCount = states.filter((s) => s.access === "write" && s.workspace === "worktree").length
 
 	await Promise.all(
 		briefs.map((brief, idx) =>
@@ -1853,6 +1898,7 @@ export async function runParallelSubagents(options: {
 				emitProgress,
 				sharedBoard,
 				maxTokenBudget,
+				writeWorkerCount >= 2,
 			),
 		),
 	)

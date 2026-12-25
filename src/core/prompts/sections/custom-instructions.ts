@@ -67,6 +67,10 @@ async function directoryExists(dirPath: string, failures?: InstructionFailureCol
 
 const MAX_DEPTH = 5
 
+// Hard cap on total custom-instruction text injected into every system prompt.
+// Prevents a large RULES/AGENTS.md tree from becoming an unbounded per-request tax.
+const MAX_CUSTOM_INSTRUCTION_CHARS = 100_000
+
 /**
  * Recursively resolve directory entries and collect file paths
  */
@@ -543,7 +547,11 @@ export async function addCustomInstructions(
 		sections.push(`Rules:\n\n${rules.join("\n\n")}`)
 	}
 
-	const joinedSections = sections.join("\n\n")
+	let joinedSections = sections.join("\n\n")
+
+	if (joinedSections.length > MAX_CUSTOM_INSTRUCTION_CHARS) {
+		joinedSections = `${joinedSections.slice(0, MAX_CUSTOM_INSTRUCTION_CHARS)}\n\n[Custom instructions truncated at ${MAX_CUSTOM_INSTRUCTION_CHARS} characters.]`
+	}
 
 	return joinedSections
 		? `

@@ -779,6 +779,118 @@ describe("SubagentManager safety, isolation, and parallel runner", () => {
 		}
 	})
 
+	it("falls back to character-length token estimation when provider reports zero usage", async () => {
+		const listSpy = vi
+			.spyOn(listFilesTool as unknown as { handle: (...args: unknown[]) => Promise<void> }, "handle")
+			.mockImplementation(async (_task, _block, callbacks) => {
+				;(callbacks as ToolCallbacks).pushToolResult("ok")
+			})
+
+		const createMessageMock = vi.fn().mockImplementation(async function* () {
+			yield { type: "text", text: "X".repeat(800) }
+			yield {
+				type: "tool_call",
+				id: "list-est-1",
+				name: "list_files",
+				arguments: JSON.stringify({ path: "." }),
+			}
+			// Zero usage reported by provider -> fallback char estimator computes > 300 tokens
+			yield { type: "usage", inputTokens: 0, outputTokens: 0 }
+		})
+
+		mockBuildApiHandler.mockReturnValue({
+			getModel: () => ({ id: "mock-no-usage", info: { contextWindow: 128_000, supportsImages: false } }),
+			createMessage: createMessageMock,
+		})
+
+		const fakeProvider = {
+			getState: vi.fn().mockResolvedValue({
+				apiConfiguration: { apiProvider: providerIdentifiers.commandCode },
+			}),
+			getMcpHub: vi.fn().mockReturnValue(undefined),
+			context: undefined,
+		} as unknown as ClineProvider
+
+		const parentTask = {
+			taskId: "parent-zero-usage-fallback",
+			cwd: "/tmp/zoo-no-agents-fallback",
+			abort: false,
+			abandoned: false,
+			providerRef: new WeakRef(fakeProvider),
+			apiConfiguration: { apiProvider: providerIdentifiers.commandCode },
+			registerSubagentAbortController: vi.fn(),
+			unregisterSubagentAbortController: vi.fn(),
+			userInputContent: vi.fn(),
+		} as unknown as Task
+
+		try {
+			const states = await runParallelSubagents({
+				briefs: [{ role: "ZeroUsageTester", access: "read_only", prompt: "Inspect project" }],
+				parentTask,
+				maxTurns: 4,
+				maxTokenBudget: 300,
+			})
+			expect(createMessageMock).toHaveBeenCalledTimes(1)
+			expect(states[0].status).toBe("completed")
+			expect(states[0].summary).toContain("token budget")
+		} finally {
+			listSpy.mockRestore()
+			mockBuildApiHandler.mockReset()
+		}
+	})
+
+	it("fails loudly instead of writing to shared cwd when parallel write subagents lack git worktree isolation", async () => {
+		const fsPromises = await import("fs/promises")
+		const os = await import("os")
+		const path = await import("path")
+		const nonGitDir = await fsPromises.mkdtemp(path.join(os.tmpdir(), "zoo-nogit-subagent-"))
+
+		const createMessageMock = vi.fn()
+		mockBuildApiHandler.mockReturnValue({
+			getModel: () => ({ id: "mock-model", info: { contextWindow: 128_000, supportsImages: false } }),
+			createMessage: createMessageMock,
+		})
+
+		const fakeProvider = {
+			getState: vi.fn().mockResolvedValue({
+				apiConfiguration: { apiProvider: providerIdentifiers.commandCode },
+			}),
+			getMcpHub: vi.fn().mockReturnValue(undefined),
+			context: undefined,
+		} as unknown as ClineProvider
+
+		const parentTask = {
+			taskId: "parent-nogit-write",
+			cwd: nonGitDir,
+			abort: false,
+			abandoned: false,
+			providerRef: new WeakRef(fakeProvider),
+			apiConfiguration: { apiProvider: providerIdentifiers.commandCode },
+			registerSubagentAbortController: vi.fn(),
+			unregisterSubagentAbortController: vi.fn(),
+			userInputContent: vi.fn(),
+		} as unknown as Task
+
+		try {
+			const states = await runParallelSubagents({
+				briefs: [
+					{ role: "WriterA", access: "write", prompt: "Edit A" },
+					{ role: "WriterB", access: "write", prompt: "Edit B" },
+				],
+				parentTask,
+				maxTurns: 2,
+			})
+			expect(createMessageMock).not.toHaveBeenCalled()
+			expect(states[0].status).toBe("failed")
+			expect(states[1].status).toBe("failed")
+			expect(states[0].error).toMatch(/worktree isolation/i)
+			expect(states[1].error).toMatch(/worktree isolation/i)
+		} finally {
+			mockBuildApiHandler.mockReset()
+			await fsPromises.rm(nonGitDir, { recursive: true, force: true })
+		}
+	})
+
 	it("preserves prior turn token count across transient retries before first chunk and tolerates zero-usage turns", async () => {
 		const listSpy = vi
 			.spyOn(listFilesTool as unknown as { handle: (...args: unknown[]) => Promise<void> }, "handle")
@@ -826,7 +938,7 @@ describe("SubagentManager safety, isolation, and parallel runner", () => {
 					yield { type: "usage", inputTokens: 0, outputTokens: 0 }
 				})()
 			}
-			// Turn 3: emits another 500 tokens (total = 1100 >= 1000) and calls another tool -> stops before turn 4
+			// Turn 3: emits another 3500 tokens (pushes total >= 4000 budget) and calls another tool -> stops before turn 4
 			return (async function* () {
 				yield { type: "text", text: "Turn 3 progress." }
 				yield {
@@ -835,7 +947,7 @@ describe("SubagentManager safety, isolation, and parallel runner", () => {
 					name: "list_files",
 					arguments: JSON.stringify({ path: "packages" }),
 				}
-				yield { type: "usage", inputTokens: 400, outputTokens: 100 }
+				yield { type: "usage", inputTokens: 3200, outputTokens: 300 }
 			})()
 		})
 
@@ -854,7 +966,7 @@ describe("SubagentManager safety, isolation, and parallel runner", () => {
 
 		const parentTask = {
 			taskId: "parent-budget-retry",
-			cwd: process.cwd(),
+			cwd: "/tmp/zoo-no-agents-retry",
 			abort: false,
 			abandoned: false,
 			providerRef: new WeakRef(fakeProvider),
@@ -869,7 +981,7 @@ describe("SubagentManager safety, isolation, and parallel runner", () => {
 				briefs: [{ role: "BudgetRetryTester", access: "read_only", prompt: "Inspect modules" }],
 				parentTask,
 				maxTurns: 5,
-				maxTokenBudget: 1000,
+				maxTokenBudget: 4000,
 			})
 			expect(callNumber).toBe(4)
 			expect(states[0].status).toBe("completed")

@@ -148,15 +148,21 @@ export function parseMarkdownChecklist(md: string): TodoItem[] {
 		.map((l) => l.trim())
 		.filter(Boolean)
 	const todos: TodoItem[] = []
+	const contentOccurrences = new Map<string, number>()
 	for (const line of lines) {
 		const match = line.match(/^(?:-\s*)?\[\s*([ xX\-~])\s*\]\s+(.+)$/)
 		if (!match) continue
 		let status: TodoStatus = "pending"
 		if (match[1] === "x" || match[1] === "X") status = "completed"
 		else if (match[1] === "-" || match[1] === "~") status = "in_progress"
+		// Stable identity across status transitions: the id depends only on
+		// content (+ which occurrence of identical content this is), not on
+		// status, so checking a box does not mint a "new" task.
+		const occurrence = contentOccurrences.get(match[2]) ?? 0
+		contentOccurrences.set(match[2], occurrence + 1)
 		const id = crypto
 			.createHash("md5")
-			.update(match[2] + status)
+			.update(`${match[2]}#${occurrence}`)
 			.digest("hex")
 		todos.push({
 			id,
