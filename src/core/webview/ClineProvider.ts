@@ -2386,6 +2386,15 @@ export class ClineProvider
 		const isSupersededNavigation = () =>
 			options?.expectedNavSeq !== undefined && options.expectedNavSeq !== this.sessionNavigationSeq
 		this.captureGlobalDefaultSnapshotIfUnset?.()
+		// The caller captured this snapshot before hydration finished. A
+		// profile/model/mode switch made while the tab was still loading is
+		// persisted to history, so re-read the latest record (preserving the
+		// in-memory root/parent task links) instead of restoring stale values.
+		const latestHistoryItem = this.getTaskHistoryItem(historyItem.id)
+		if (latestHistoryItem) {
+			const { rootTask, parentTask } = historyItem
+			Object.assign(historyItem, latestHistoryItem, { rootTask, parentTask })
+		}
 		// Check if we're rehydrating the current task to avoid flicker
 		const currentTask = this.getCurrentTask()
 		const isRehydratingCurrentTask = currentTask && currentTask.taskId === historyItem.id
@@ -3235,6 +3244,52 @@ export class ClineProvider
 		return await this.providerSettingsManager.activateProfile(args)
 	}
 
+	/**
+	 * The active tab can be an existing session that has not been hydrated yet
+	 * (no live Task in the registry — e.g. a restored tab). Session-scoped
+	 * switches must target that session's history, not the draft "New session"
+	 * settings, otherwise Profile/Mode/Model changes made before the task
+	 * finishes loading are silently discarded.
+	 */
+	private getActiveUnloadedSessionTabId(): string | undefined {
+		if (this.isDraftSessionTabOpen) {
+			return undefined
+		}
+		const candidate = this.pendingLoadingTaskId ?? this.activeSessionTabId
+		if (!candidate || candidate === "__draft__") {
+			return undefined
+		}
+		if (this.taskRegistry.getById?.(candidate)) {
+			return undefined
+		}
+		if (!this.openSessionTabIds?.includes(candidate)) {
+			return undefined
+		}
+		return this.getTaskHistoryItem(candidate) ? candidate : undefined
+	}
+
+	private async resolveUnloadedSessionBaseConfig(taskId: string): Promise<ProviderSettings | undefined> {
+		const item = this.getTaskHistoryItem(taskId)
+		if (!item) {
+			return undefined
+		}
+		let base: ProviderSettings | undefined
+		if (item.apiConfigName && typeof this.providerSettingsManager?.getProfile === "function") {
+			try {
+				const { name: _name, id: _id, ...profileSettings } = await this.providerSettingsManager.getProfile({
+					name: item.apiConfigName,
+				})
+				base = profileSettings
+			} catch {
+				// Fall back to the currently configured provider settings below.
+			}
+		}
+		if (!base) {
+			base = this.contextProxy?.getProviderSettings?.()
+		}
+		return base ? applySessionModelOverridesToConfig(base, item.sessionModelOverrides) : undefined
+	}
+
 	private async persistTaskSessionConfigToHistory(
 		taskId: string,
 		patch: {
@@ -3332,6 +3387,23 @@ export class ClineProvider
 				return
 			}
 
+			const unloadedTaskId = this.getActiveUnloadedSessionTabId()
+			if (unloadedTaskId) {
+				const historyPatch: { mode: string; apiConfigName?: string; clearOverrides?: boolean } = {
+					mode: newMode,
+				}
+				if (modeProfile) {
+					historyPatch.apiConfigName = modeProfile.name
+					historyPatch.clearOverrides = true
+				}
+				await this.persistTaskSessionConfigToHistory(unloadedTaskId, historyPatch)
+				await this.postTabSwitchStateToWebview(unloadedTaskId, {
+					isLoadingSession: true,
+					currentTaskItemOverride: this.getTaskHistoryItem(unloadedTaskId),
+				})
+				return
+			}
+
 			this.initDraftSessionFromDefaultsIfUnset()
 			const nextDraft = {
 				...(this.draftSessionSettings ?? {}),
@@ -3377,6 +3449,19 @@ export class ClineProvider
 					clearOverrides: true,
 				})
 				await this.postTabSwitchStateToWebview(task.taskId)
+				return
+			}
+
+			const unloadedTaskId = this.getActiveUnloadedSessionTabId()
+			if (unloadedTaskId) {
+				await this.persistTaskSessionConfigToHistory(unloadedTaskId, {
+					apiConfigName: name,
+					clearOverrides: true,
+				})
+				await this.postTabSwitchStateToWebview(unloadedTaskId, {
+					isLoadingSession: true,
+					currentTaskItemOverride: this.getTaskHistoryItem(unloadedTaskId),
+				})
 				return
 			}
 
@@ -3430,6 +3515,34 @@ export class ClineProvider
 						sessionModelOverrides: nextOverrides ?? {},
 					})
 					await this.postTabSwitchStateToWebview(task.taskId)
+					return
+				}
+
+				const unloadedTaskId = this.getActiveUnloadedSessionTabId()
+				if (unloadedTaskId) {
+					const unloadedItem = this.getTaskHistoryItem(unloadedTaskId)
+					const baseConfig = await this.resolveUnloadedSessionBaseConfig(unloadedTaskId)
+					if (!baseConfig || signal.aborted) {
+						return
+					}
+					const { sanitizedPatch } = validateAndMergeModelPatch(
+						baseConfig,
+						expectedProvider,
+						patch,
+						organizationAllowList,
+						unloadedItem?.apiConfigName ?? name,
+					)
+					const nextOverrides = mergeSessionModelOverridesMap(
+						unloadedItem?.sessionModelOverrides,
+						sanitizedPatch,
+					)
+					await this.persistTaskSessionConfigToHistory(unloadedTaskId, {
+						sessionModelOverrides: nextOverrides ?? {},
+					})
+					await this.postTabSwitchStateToWebview(unloadedTaskId, {
+						isLoadingSession: true,
+						currentTaskItemOverride: this.getTaskHistoryItem(unloadedTaskId),
+					})
 					return
 				}
 
