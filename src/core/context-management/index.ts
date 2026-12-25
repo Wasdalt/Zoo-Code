@@ -522,13 +522,22 @@ export async function manageContext({
 	})
 	const needsCompaction = forceReduce || prevContextTokens > allowedTokens || contextPercent >= effectiveThreshold
 
+	// Mandatory-summary override: on a *hard* overflow — the provider reported
+	// context exceeded (forceReduce) or usage is far past the usable budget —
+	// summarize even when the user disabled auto-condensation. Truncating at
+	// that point sawtooths (the next turn re-truncates immediately), which is
+	// exactly how long server tasks lost their working picture. Soft
+	// overflows with auto-condense off keep the plain truncation behaviour.
+	const hardOverflow = forceReduce || prevContextTokens > allowedTokens * 1.5
+	const shouldSummarize = needsCompaction && messages.length > 2 && (autoCondenseContext || hardOverflow)
+
 	if (needsCompaction) {
 		console.info(
 			`[manageContext] compaction needed: tokens=${prevContextTokens} allowed=${allowedTokens} ` +
 				`percent=${contextPercent.toFixed(1)} threshold=${effectiveThreshold}% autoCondense=${autoCondenseContext} ` +
 				`forceReduce=${forceReduce} messages=${messages.length}`,
 		)
-		if (!autoCondenseContext) {
+		if (!autoCondenseContext && !hardOverflow) {
 			console.warn(
 				"[manageContext] autoCondenseContext is disabled; sliding-window truncation will be used without a summary",
 			)
@@ -538,9 +547,13 @@ export async function manageContext({
 	// Summary-first policy: when auto-condensation is enabled and compaction is
 	// needed, try intelligent condensation first (with one retry on a smaller
 	// tail). Bare sliding-window truncation is only the last fallback and
-	// carries the deterministic state capsule in its marker. When
-	// autoCondenseContext is disabled, truncation remains the only path.
-	if (autoCondenseContext && needsCompaction && messages.length > 2) {
+	// carries the deterministic state capsule in its marker.
+	if (!autoCondenseContext && hardOverflow && messages.length > 2) {
+		console.warn(
+			`[manageContext] hard overflow (tokens=${prevContextTokens} allowed=${allowedTokens}); attempting mandatory summary despite autoCondenseContext=off`,
+		)
+	}
+	if (shouldSummarize) {
 		const summarizeArgs = {
 			apiHandler,
 			systemPrompt,

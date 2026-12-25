@@ -39,9 +39,91 @@ afterEach(() => {
 	setPersistenceTraceSink(undefined)
 })
 
+
+async function installRealSafeWriteJson() {
+	const actualFs = await vi.importActual<typeof import("fs/promises")>("fs/promises")
+	hoisted.safeWriteJsonMock.mockImplementationOnce(async (filePath: string, data: any, options: any) => {
+		let existing: any[] = []
+		try {
+			existing = JSON.parse(await actualFs.readFile(filePath, "utf8"))
+		} catch {
+			existing = []
+		}
+		const toWrite = options?.merge ? options.merge(existing, data) : data
+		await actualFs.mkdir(path.dirname(filePath), { recursive: true })
+		await actualFs.writeFile(filePath, JSON.stringify(toWrite), "utf8")
+		return toWrite
+	})
+}
+
 describe("taskMessages.saveTaskMessages", () => {
 	beforeEach(() => {
 		hoisted.safeWriteJsonMock.mockClear()
+	})
+
+	it("uses an append-only journal instead of rewriting a large history on every save", async () => {
+		const taskId = "task-journal"
+
+		await installRealSafeWriteJson()
+		const base: any[] = Array.from({ length: 210 }, (_, i) => ({
+			ts: 1000 + i,
+			messageId: `m-${i}`,
+			type: "say",
+			say: "text",
+			text: `message ${i}`,
+		}))
+
+		await saveTaskMessages({ messages: base, taskId, globalStoragePath: tmpBaseDir, merge: true })
+		expect(hoisted.safeWriteJsonMock).toHaveBeenCalledTimes(1)
+
+		const appended = { ts: 9999, messageId: "m-210", type: "say", say: "text", text: "appended" }
+		const withAppended: any[] = [...base.map((m) => ({ ...m })), appended]
+		// Simulate a streamed partial update to an existing message.
+		withAppended[205] = { ...withAppended[205], text: "message 205 updated" }
+
+		await saveTaskMessages({ messages: withAppended, taskId, globalStoragePath: tmpBaseDir, merge: true })
+
+		// No second full rewrite: the delta went to the journal only.
+		expect(hoisted.safeWriteJsonMock).toHaveBeenCalledTimes(1)
+
+		const taskDir = path.join(tmpBaseDir, "tasks", taskId)
+		const checkpoint = JSON.parse(await fs.readFile(path.join(taskDir, "ui_messages.json"), "utf8"))
+		expect(checkpoint).toHaveLength(210)
+		const journal = await fs.readFile(path.join(taskDir, "ui_messages.journal.jsonl"), "utf8")
+		expect(journal).toContain("m-210")
+
+		const read = await readTaskMessages({ taskId, globalStoragePath: tmpBaseDir })
+		expect(read).toHaveLength(211)
+		expect(read.find((m: any) => m.messageId === "m-210")).toMatchObject({ text: "appended" })
+		expect(read.find((m: any) => m.messageId === "m-205")).toMatchObject({ text: "message 205 updated" })
+	})
+
+	it("ignores a torn final journal line when reading a large history", async () => {
+		const taskId = "task-journal-torn"
+
+		await installRealSafeWriteJson()
+		const base: any[] = Array.from({ length: 210 }, (_, i) => ({
+			ts: 1000 + i,
+			messageId: `m-${i}`,
+			type: "say",
+			say: "text",
+			text: `message ${i}`,
+		}))
+
+		await saveTaskMessages({ messages: base, taskId, globalStoragePath: tmpBaseDir, merge: true })
+		await saveTaskMessages({
+			messages: [...base.map((m) => ({ ...m })), { ts: 9999, messageId: "m-210", type: "say", say: "text", text: "appended" }] as any[],
+			taskId,
+			globalStoragePath: tmpBaseDir,
+			merge: true,
+		})
+
+		const journalPath = path.join(tmpBaseDir, "tasks", taskId, "ui_messages.journal.jsonl")
+		await fs.appendFile(journalPath, '{"torn-batch":', "utf8")
+
+		const read = await readTaskMessages({ taskId, globalStoragePath: tmpBaseDir })
+		expect(read).toHaveLength(211)
+		expect(read.find((m: any) => m.messageId === "m-210")).toMatchObject({ text: "appended" })
 	})
 
 	it("persists messages as-is", async () => {

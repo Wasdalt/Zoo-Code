@@ -316,6 +316,48 @@ describe("Context Management", () => {
 			})
 		})
 
+		it("should attempt a mandatory summary on hard overflow even when autoCondenseContext is false", async () => {
+			const mockSummary = "Mandatory summary of the conversation"
+			const mockSummarizeResponse: condenseModule.SummarizeResponse = {
+				messages: [
+					{ role: "user", content: "First message" },
+					{ role: "user", content: mockSummary, isSummary: true },
+					{ role: "assistant", content: "Last message" },
+				],
+				summary: mockSummary,
+				cost: 0.05,
+				newContextTokens: 100,
+			}
+			const summarizeSpy = vi
+				.spyOn(condenseModule, "summarizeConversation")
+				.mockResolvedValue(mockSummarizeResponse)
+
+			try {
+				const result = await manageContext({
+					messages,
+					// allowedTokens for (100000 window, 30000 maxTokens) is 60000;
+					// 95000 > 60000 * 1.5, i.e. a hard overflow.
+					totalTokens: 95000,
+					contextWindow: 100000,
+					maxTokens: 30000,
+					apiHandler: mockApiHandler,
+					autoCondenseContext: false,
+					autoCondenseContextPercent: 100,
+					systemPrompt: "System prompt",
+					taskId,
+					profileThresholds: {},
+					currentProfileId: "default",
+				})
+
+				expect(summarizeSpy).toHaveBeenCalledTimes(1)
+				expect(result.summary).toBe(mockSummary)
+				expect(result.truncationId).toBeUndefined()
+				expect(result.messagesRemoved).toBeUndefined()
+			} finally {
+				summarizeSpy.mockRestore()
+			}
+		})
+
 		it("should truncate if tokens are above max tokens threshold", async () => {
 			const modelInfo = createModelInfo(100000, 30000)
 			const totalTokens = 70001 // Above threshold
@@ -1754,6 +1796,24 @@ describe("Context Management", () => {
 		const maxTokens = 8
 		const totalTokens = 30 // with the last message, this exceeds allowedTokens (36)
 
+		// These scenarios exercise the truncation fallback, so the summarizer
+		// must fail: the tiny test window (40 tokens) counts as a hard overflow
+		// and manageContext now attempts a mandatory summary even with
+		// autoCondenseContext off. A failing summarizer keeps the tests on the
+		// truncation path they intend to verify.
+		// Installed per-test, not at describe level: neighbouring tests spy on
+		// the same method and mockRestore() them, which would otherwise strip
+		// this describe-level mock before these scenarios run.
+		let summarizeSpy: { mockRestore: () => void }
+		beforeEach(() => {
+			summarizeSpy = vi
+				.spyOn(condenseModule, "summarizeConversation")
+				.mockResolvedValue({ messages: [], summary: "", cost: 0, error: "forced truncation-fallback failure" })
+		})
+		afterEach(() => {
+			summarizeSpy.mockRestore()
+		})
+
 		const runTruncation = (messages: ApiMessage[]) =>
 			manageContext({
 				messages,
@@ -1944,6 +2004,7 @@ describe("Context Management", () => {
 					effective.reduce((sum, m) => sum + (typeof m.content === "string" ? m.content.length : 0), 0)
 				expect(result.newContextTokensAfterTruncation).toBe(expected)
 			}
+			summarizeSpy.mockRestore()
 		})
 	})
 
