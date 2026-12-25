@@ -140,7 +140,7 @@ describe("ChatSessionTabs", () => {
 			render(<ChatSessionTabs tabs={tabs} />)
 
 			act(() => {
-				roCallback?.([{ contentRect: { width: 300 } }])
+				roCallback?.([{ contentRect: { width: 260 } }])
 			})
 
 			expect(screen.getByTestId("session-tab-overflow")).toBeInTheDocument()

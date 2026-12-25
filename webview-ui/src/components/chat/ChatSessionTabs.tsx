@@ -12,8 +12,11 @@ import { enabledChatControlClassName } from "./chatControlStyles"
 import { StatusSpinner } from "./StatusSpinner"
 
 const SESSION_TAB_GAP = 6
-const SESSION_TAB_MIN_WIDTH = 84
+const SESSION_TAB_MIN_WIDTH = 56
 const OVERFLOW_TRIGGER_WIDTH = 36
+const HISTORY_TRIGGER_WIDTH = 30
+const ROOT_PADDING_X = 20
+const ROOT_GAP = 6
 
 export interface ChatSessionTabsProps {
 	tabs: SessionTabInfo[]
@@ -55,36 +58,38 @@ const StatusIndicator = ({ status }: { status: SessionTabStatus }) => {
 export const ChatSessionTabs = memo(({ tabs, className }: ChatSessionTabsProps) => {
 	const { t } = useAppTranslation()
 	const ext = useContext(ExtensionStateContext)
-	const listRef = useRef<HTMLDivElement | null>(null)
-	const [containerWidth, setContainerWidth] = useState(0)
+	const rootRef = useRef<HTMLDivElement | null>(null)
+	const [rootWidth, setRootWidth] = useState(0)
 	const [overflowOpen, setOverflowOpen] = useState(false)
 
 	const sessionTabs = (tabs ?? []).filter((tab) => tab.status !== "draft")
 
 	useLayoutEffect(() => {
-		const el = listRef.current
+		const el = rootRef.current
 		if (!el || typeof ResizeObserver === "undefined") {
 			return
 		}
 		const observer = new ResizeObserver((entries) => {
 			const width = entries[0]?.contentRect.width ?? 0
-			setContainerWidth((prev) => (Math.abs(prev - width) > 0.5 ? width : prev))
+			setRootWidth((prev) => (Math.abs(prev - width) > 0.5 ? width : prev))
 		})
 		observer.observe(el)
 		return () => observer.disconnect()
 	}, [])
 
+	// Width available for the tabs row itself: root minus its padding, the
+	// history button and the root gaps. The overflow trigger is only taken
+	// into account when it is actually shown (below), so it must not be
+	// subtracted twice — rootWidth does not shrink when the trigger appears.
+	const tabsAreaWidth = Math.max(0, rootWidth - ROOT_PADDING_X - HISTORY_TRIGGER_WIDTH - ROOT_GAP)
 	const totalMinWidth =
 		sessionTabs.length * SESSION_TAB_MIN_WIDTH + Math.max(0, sessionTabs.length - 1) * SESSION_TAB_GAP
 
 	let visibleTabs = sessionTabs
 	let overflowTabs: SessionTabInfo[] = []
 
-	if (containerWidth > 0 && totalMinWidth > containerWidth && sessionTabs.length > 1) {
-		const availableWidth = Math.max(
-			SESSION_TAB_MIN_WIDTH,
-			containerWidth - OVERFLOW_TRIGGER_WIDTH - SESSION_TAB_GAP,
-		)
+	if (rootWidth > 0 && totalMinWidth > tabsAreaWidth && sessionTabs.length > 1) {
+		const availableWidth = Math.max(SESSION_TAB_MIN_WIDTH, tabsAreaWidth - OVERFLOW_TRIGGER_WIDTH - ROOT_GAP)
 		const fitCount = Math.max(
 			1,
 			Math.min(
@@ -123,12 +128,12 @@ export const ChatSessionTabs = memo(({ tabs, className }: ChatSessionTabsProps) 
 
 	return (
 		<div
+			ref={rootRef}
 			role="tablist"
 			aria-label={t("chat:sessionTabs.ariaLabel")}
 			data-testid="chat-session-tabs"
-			className={cn("flex items-center gap-1.5 px-2.5 pt-2 pb-1 shrink-0 select-none", className)}>
+			className={cn("flex w-full items-center gap-1.5 px-2.5 pt-2 pb-1 shrink-0 select-none", className)}>
 			<div
-				ref={listRef}
 				data-testid="chat-session-tabs-list"
 				className="relative flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
 				{visibleTabs.map((tab) => {
