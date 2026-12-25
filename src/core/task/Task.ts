@@ -62,6 +62,7 @@ import {
 	attachedMcpToolNamesSchema,
 	DEFAULT_MCP_DYNAMIC_LOAD_SEARCH_K,
 	DEFAULT_BROWSER_SETTINGS,
+	DEFAULT_AUTO_CONDENSE_CONTEXT_PERCENT,
 } from "@roo-code/types"
 import { TelemetryService } from "@roo-code/telemetry"
 
@@ -6487,7 +6488,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		const {
 			autoApprovalEnabled,
 			autoCondenseContext = true,
-			autoCondenseContextPercent = 100,
+			autoCondenseContextPercent = DEFAULT_AUTO_CONDENSE_CONTEXT_PERCENT,
 			profileThresholds = {},
 		} = state ?? {}
 		// Use task-local values, not provider state, to prevent cross-task configuration leaks.
