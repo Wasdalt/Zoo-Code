@@ -16,6 +16,7 @@ import { getGitStatus } from "../../utils/git"
 import { Task } from "../task/Task"
 import { formatReminderSection } from "./reminder"
 import { getFullModeDetails } from "./getFullModeDetails"
+import { isToolDisabledOrExcluded } from "../prompts/tools/effective-tool-policy"
 
 export async function getEnvironmentDetails(cline: Task, includeFileDetails: boolean = false) {
 	let details = ""
@@ -258,13 +259,41 @@ export async function getEnvironmentDetails(cline: Task, includeFileDetails: boo
 			? state.apiConfiguration.todoListEnabled
 			: true
 	const toolUsage = (cline as { toolUsage?: Record<string, { attempts?: number } | undefined> }).toolUsage ?? {}
-	const totalToolCalls = Object.values(toolUsage).reduce((sum, entry) => sum + (entry?.attempts ?? 0), 0)
+	// toolUsage resets to {} when a task resumes after a restart and is never
+	// rebuilt from history, so count tool calls from the persisted API history
+	// (it survives restarts) and fall back to the in-memory counter only when
+	// there is no history to scan.
+	const history = (cline as { apiConversationHistory?: unknown }).apiConversationHistory
+	let totalToolCalls = Object.values(toolUsage).reduce((sum, entry) => sum + (entry?.attempts ?? 0), 0)
+	let runSubagentsCallCount = toolUsage.run_subagents?.attempts ?? 0
+	if (Array.isArray(history) && history.length > 0) {
+		let historyToolCalls = 0
+		let historySubagentCalls = 0
+		for (const message of history as { content?: unknown }[]) {
+			if (!Array.isArray(message?.content)) continue
+			for (const block of message.content as { type?: string; name?: string }[]) {
+				if (block?.type !== "tool_use" && block?.type !== "mcp_tool_use") continue
+				historyToolCalls++
+				if (block.name === "run_subagents") historySubagentCalls++
+			}
+		}
+		totalToolCalls = Math.max(totalToolCalls, historyToolCalls)
+		runSubagentsCallCount = Math.max(runSubagentsCallCount, historySubagentCalls)
+	}
+	// `run_subagents` is always available (not deferred), so membership in
+	// attachedBuiltinToolNames is the wrong test — it never contains it, which
+	// silently disabled the ROUTER nudge. Availability = not suppressed.
+	const runSubagentsAvailable = !isToolDisabledOrExcluded(
+		"run_subagents",
+		state?.disabledTools,
+		cline.api.getModel().info,
+	)
 	const reminderSection = todoListEnabled
 		? formatReminderSection(cline.todoList, {
-				hasRunSubagents: cline.attachedBuiltinToolNames?.has("run_subagents") ?? false,
+				hasRunSubagents: runSubagentsAvailable,
 				consecutiveMistakeCount: cline.consecutiveMistakeCount,
 				totalToolCalls,
-				runSubagentsCallCount: toolUsage.run_subagents?.attempts ?? 0,
+				runSubagentsCallCount,
 			})
 		: ""
 	return `<environment_details>\n${details.trim()}\n${reminderSection}\n</environment_details>`

@@ -369,6 +369,58 @@ describe("getEnvironmentDetails", () => {
 		expect(result).toContain("REMINDERS")
 	})
 
+	it("nudges to run_subagents after 20 tool calls with no todo list (always-available tool)", async () => {
+		mockProvider.getState.mockResolvedValue({
+			...mockState,
+			apiConfiguration: {},
+		})
+		// run_subagents is always available, never in attachedBuiltinToolNames;
+		// the old gate checked that set and could never fire.
+		const cline = {
+			...mockCline,
+			todoList: undefined,
+			toolUsage: { execute_command: { attempts: 25 } },
+		}
+		const result = await getEnvironmentDetails(cline as unknown as Task)
+		expect(result).toContain("ROUTER:")
+		expect(result).toContain("run_subagents")
+	})
+
+	it("counts tool calls from history when toolUsage was reset after a restart", async () => {
+		mockProvider.getState.mockResolvedValue({
+			...mockState,
+			apiConfiguration: {},
+		})
+		const block = { type: "tool_use", name: "execute_command", input: {} }
+		const apiConversationHistory = Array.from({ length: 22 }, () => ({
+			role: "assistant",
+			content: [block],
+		}))
+		const cline = {
+			...mockCline,
+			todoList: undefined,
+			toolUsage: {},
+			apiConversationHistory,
+		}
+		const result = await getEnvironmentDetails(cline as unknown as Task)
+		expect(result).toContain("ROUTER:")
+	})
+
+	it("does not nudge when run_subagents is disabled by the user", async () => {
+		mockProvider.getState.mockResolvedValue({
+			...mockState,
+			apiConfiguration: {},
+			disabledTools: ["run_subagents"],
+		})
+		const cline = {
+			...mockCline,
+			todoList: undefined,
+			toolUsage: { execute_command: { attempts: 25 } },
+		}
+		const result = await getEnvironmentDetails(cline as unknown as Task)
+		expect(result).not.toContain("ROUTER:")
+	})
+
 	it("should NOT include REMINDERS section when todoListEnabled is false", async () => {
 		mockProvider.getState.mockResolvedValue({
 			...mockState,
